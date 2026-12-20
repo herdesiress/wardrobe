@@ -21,6 +21,6 @@ abstract class HotbarWeaponSkins {
             original.call(graphics, owner, stack, x, y, seed);
             return;
         }
-        LocalLookContext.renderInventoryStack(stack, () -> original.call(graphics, owner, stack, x, y, seed));
+        LocalLookContext.renderInventoryStack(LocalLookContext.Surface.HOTBAR, stack, () -> original.call(graphics, owner, stack, x, y, seed));
     }
 }

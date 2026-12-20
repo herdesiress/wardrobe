@@ -18,7 +18,7 @@ version_ids = (
     '5gm6MHc3',
     'H5PKdRcX',
 )
-version = sys.argv[1] if len(sys.argv) > 1 else '1.0.35'
+version = sys.argv[1] if len(sys.argv) > 1 else '1.0.42'
 output = root / f'libs/island-wardrobe-tools-{version}+1.21.11.jar'
 base = root / f'libs/island-wardrobe-{version}.jar'
 bundle = []
@@ -61,7 +61,6 @@ if default_relay:
 with ZipFile(base) as original, ZipFile(output, 'w') as packaged:
     manifest = json.loads(original.read('fabric.mod.json'))
     manifest['name'] = 'Island Wardrobe and Tools'
-    manifest['description'] = 'Island Wardrobe, Island tools, Trident, and Compact Fishing Message.'
     manifest['jars'] = [*manifest.get('jars', []),
                          *({'file': 'META-INF/jars/' + path.name} for path, _, _ in bundle)]
     for member in original.infolist():
@@ -71,6 +70,10 @@ with ZipFile(base) as original, ZipFile(output, 'w') as packaged:
     if default_relay:
         packaged.writestr('island-wardrobe-relay.properties', 'url=' + default_relay + '\n')
     packaged.writestr('META-INF/ISLAND-TOOLS.txt', """Island Wardrobe and Tools for Fabric 1.21.11
+Made by @herdesire.s on Discord.
+Trident is by Pe3ep and SirArchibald97.
+MCCI Compact Fishing Messages is by Wandering_Star71.
+Country flag artwork: flag-icons 7.9.0, MIT, https://github.com/lipis/flag-icons.
 Nested modules are unmodified. Their IDs, versions, and source links are in island-tools-modules.json.
 Trident 1.3.1 corresponding source and license: https://github.com/pe3ep/Trident/tree/1.3.1
 Compact Fishing Message 1.12 release: https://modrinth.com/mod/mcci-compact-fishing-message/version/FsIDUPGI

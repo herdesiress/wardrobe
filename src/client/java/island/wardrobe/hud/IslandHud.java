@@ -30,9 +30,12 @@ public final class IslandHud {
     private static final EnumMap<Panel, Bounds> SEEN = new EnumMap<>(Panel.class);
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("island-hud.properties");
     private static final org.slf4j.Logger LOGGER = LoggerFactory.getLogger("Island HUD");
+    private static String gameName = "";
     private static Activity detected = Activity.LOBBY;
     private static boolean onIsland;
     private static Lookup trident;
+    private static Lookup tridentGameState;
+    private static Method mapId;
     private static Lookup fishing;
     private static Field recordX;
     private static Field recordY;
@@ -64,7 +67,8 @@ public final class IslandHud {
             boolean connected = IslandTools.isIsland(client);
             if (onIsland && !connected) SEEN.clear();
             onIsland = connected;
-            detected = connected ? activityFromTrident() : Activity.LOBBY;
+            gameName = connected ? gameFromTrident() : "";
+            detected = HudLayout.detect(gameName);
         });
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) ->
                 dispatcher.register(ClientCommandManager.literal("islandhud").executes(context -> {
@@ -85,6 +89,16 @@ public final class IslandHud {
                 trident = new Lookup(state.getField("INSTANCE").get(null), state.getMethod("getGame"));
             } catch (ReflectiveOperationException | LinkageError error) {
                 LOGGER.warn("Trident activity detection unavailable", error);
+            }
+        }
+        if (trident != null) {
+            try {
+                var getter = trident.target().getClass().getMethod("getGameState");
+                tridentGameState = new Lookup(trident.target(), getter);
+                mapId = getter.getReturnType().getMethod("mapId");
+            } catch (ReflectiveOperationException | LinkageError error) {
+                tridentGameState = null;
+                LOGGER.warn("Island map identification unavailable", error);
             }
         }
         if (!FabricLoader.getInstance().isModLoaded("compact-fishing-message")) return;
@@ -128,16 +142,36 @@ public final class IslandHud {
                 });
     }
 
-    private static Activity activityFromTrident() {
-        if (trident == null) return Activity.LOBBY;
+    private static String gameFromTrident() {
+        if (trident == null) return "";
         try {
             var game = trident.read();
-            return game instanceof Enum<?> state ? HudLayout.detect(state.name()) : Activity.LOBBY;
+            return game instanceof Enum<?> state ? state.name() : "";
         } catch (ReflectiveOperationException | LinkageError error) {
             LOGGER.warn("Trident activity detection stopped", error);
             trident = null;
-            return Activity.LOBBY;
+            return "";
         }
+    }
+
+    public static String islandMapId() {
+        if (!onIsland || tridentGameState == null) return "";
+        try {
+            var state = tridentGameState.read();
+            if (state != null && mapId.invoke(state) instanceof String id) return id;
+        } catch (ReflectiveOperationException | LinkageError error) {
+            tridentGameState = null;
+            LOGGER.warn("Island map identification stopped", error);
+        }
+        return "";
+    }
+
+    public static String islandGame() {
+        return gameName;
+    }
+
+    public static boolean inIslandGame() {
+        return onIsland && detected == Activity.GAMES;
     }
 
     static boolean managed() {

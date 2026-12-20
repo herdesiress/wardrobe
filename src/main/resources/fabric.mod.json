@@ -1,1 +1,29 @@
-{"schemaVersion":1,"id":"island_wardrobe","version":"${version}","name":"Island Wardrobe","environment":"client","entrypoints":{"client":["island.wardrobe.Wardrobe"]},"mixins":["wardrobe.mixins.json"],"depends":{"fabricloader":">=0.18.0","minecraft":"1.21.11","java":">=21","fabric-api":"*"}}
+{
+  "schemaVersion": 1,
+  "id": "island_wardrobe",
+  "version": "${version}",
+  "name": "Island Wardrobe",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "island.wardrobe.Wardrobe"
+    ]
+  },
+  "mixins": [
+    "wardrobe.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "authors": [
+    "@herdesire.s (Discord)"
+  ],
+  "contact": {
+    "sources": "https://github.com/herdesiress/wardrobe",
+    "issues": "https://github.com/herdesiress/wardrobe/issues"
+  },
+  "description": "Client-side cosmetics and tools for MCC Island. Bundles Trident by Pe3ep and SirArchibald97 and MCCI Compact Fishing Messages by Wandering_Star71."
+}

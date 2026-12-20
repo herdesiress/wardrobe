@@ -14,6 +14,7 @@ MAX_SCOPES = 32
 TTL = 8
 SLOT = re.compile(r"[a-z_]{1,32}")
 MODEL = re.compile(r"mcc:island_cosmetics/[a-z0-9_./-]+(?:\|[-0-9.,Ee]+(?:\|[0-9A-Fa-f]{6}(?:,[0-9A-Fa-f]{6}){3})?)?")
+COUNTRY = re.compile(r"[a-z]{2}")
 SCOPE = re.compile(r"[a-z0-9.\[\]:_-]{1,260}")
 
 
@@ -25,6 +26,9 @@ class Relay:
         scope = request["scope"]
         player = request["player"]
         looks = request["looks"]
+        country = request.get("country", "")
+        if not isinstance(country, str) or (country and not COUNTRY.fullmatch(country)):
+            raise ValueError("Invalid country")
         if not isinstance(scope, str) or not SCOPE.fullmatch(scope):
             raise ValueError("Invalid scope")
         if not isinstance(player, str) or str(uuid.UUID(player)) != player:
@@ -35,7 +39,7 @@ class Relay:
             if not SLOT.fullmatch(slot) or not isinstance(model, str) or len(model) > 240 or not MODEL.fullmatch(model):
                 raise ValueError("Invalid model")
         for key, room in list(self.scopes.items()):
-            for peer, (expires, _) in list(room.items()):
+            for peer, (expires, _, _) in list(room.items()):
                 if expires <= now:
                     del room[peer]
             if not room:
@@ -43,23 +47,28 @@ class Relay:
         if scope not in self.scopes and len(self.scopes) >= MAX_SCOPES:
             raise OverflowError
         room = self.scopes.setdefault(scope, {})
-        if looks:
+        if looks or country:
             if player not in room and len(room) >= MAX_PLAYERS:
                 raise OverflowError
-            room[player] = (now + TTL, looks)
+            room[player] = (now + TTL, looks, country)
         else:
             room.pop(player, None)
         response = {}
-        size = len(b'{"peers":{}}')
-        for peer, (_, model) in sorted(room.items(), key=lambda entry: -entry[1][0]):
+        countries = {}
+        size = len(b'{"peers":{},"countries":{}}')
+        for peer, (_, model, flag) in sorted(room.items(), key=lambda entry: -entry[1][0]):
             if peer == player:
                 continue
             addition = len(json.dumps({peer: model}, separators=(",", ":"))) + 1
+            if flag:
+                addition += len(json.dumps({peer: flag}, separators=(",", ":"))) + 1
             if size + addition > MAX_RESPONSE:
                 break
             size += addition
             response[peer] = model
-        return {"peers": response}
+            if flag:
+                countries[peer] = flag
+        return {"peers": response, "countries": countries}
 
 
 def serve():

@@ -77,6 +77,7 @@ final class KillEffectsScreen extends Screen {
         int third = panelWidth / 3;
         boolean equipped = selected != null && selected.name().equals(preferences.killEffect);
         button(equipped ? "Unequip" : "Equip", panelX, footer, third - 2, () -> {
+            Wardrobe.rememberLook();
             preferences.killEffect = equipped ? "" : selected.name();
             preferences.effectMode = WardrobePreferences.EffectMode.FIXED;
             save();
@@ -84,10 +85,12 @@ final class KillEffectsScreen extends Screen {
         var linked = skin == null ? null : KillEffects.Effect.find(preferences.killEffectBySkin.get(skin.toString()));
         button(linked == selected && linked != null ? "Linked" : "Link selected",
                 panelX + third, footer, third - 2, () -> {
+                    Wardrobe.rememberLook();
                     preferences.killEffectBySkin.put(skin.toString(), selected.name());
                     save();
                 }).active = skin != null && selected != null && selected != linked;
         button("Unlink skin", panelX + third * 2, footer, panelWidth - third * 2, () -> {
+            Wardrobe.rememberLook();
             preferences.killEffectBySkin.remove(skin.toString());
             save();
         }).active = linked != null;
@@ -99,6 +102,7 @@ final class KillEffectsScreen extends Screen {
             var modeButton = button((preferences.effectMode == mode ? "✓ " : "") + labels[i],
                     panelX + i * third, footer + 22,
                     cell, () -> {
+                        Wardrobe.rememberLook();
                         preferences.effectMode = mode;
                         save();
                     });

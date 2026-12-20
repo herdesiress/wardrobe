@@ -2,6 +2,7 @@ package island.wardrobe.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import island.wardrobe.IslandConveniences;
 import island.wardrobe.LocalLookContext;
 import island.wardrobe.PlacedItem;
 import island.wardrobe.Wardrobe;
@@ -87,12 +88,20 @@ abstract class ItemModels {
                                         Operation<Void> original) {
         var client = Minecraft.getInstance();
         var player = client.player;
+        if (player != null && owner != null && owner.asLivingEntity() == player) {
+            var steady = IslandConveniences.steadyHotbarIcon(client, stack);
+            if (steady != stack) {
+                original.call(renderState, steady, context, level, owner, seed);
+                return;
+            }
+        }
         if (!Wardrobe.active || player == null || player.isSpectator() || WeaponSkinRender.isPreviewStack(stack)
                 || (owner != null && owner.asLivingEntity() != player)) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }
-        var skin = Wardrobe.modelFor(Wardrobe.weapon(stack));
+        var slot = Wardrobe.weapon(stack);
+        var skin = Wardrobe.modelFor(slot);
         if (skin == null || (!LocalLookContext.renderingInventoryStack(stack)
                 && !LocalLookContext.ownsInventoryStack(player, stack))) {
             original.call(renderState, stack, context, level, owner, seed);
@@ -105,5 +114,6 @@ abstract class ItemModels {
         } else {
             original.call(renderState, visual, context, level, owner, seed);
         }
+        LocalLookContext.guiSkinSubmitted(stack, slot);
     }
 }

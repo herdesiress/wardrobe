@@ -12,13 +12,14 @@ final class SharingScreen extends Screen {
     private final Screen parent;
     private EditBox endpoint;
     private EditBox token;
+    private EditBox country;
     private Button toggle;
     private boolean advanced;
 
     SharingScreen(Screen parent) {
         super(Component.literal("Shared looks"));
         this.parent = parent;
-        advanced = Wardrobe.preferences.relayUrl.isBlank() || Wardrobe.preferences.relayToken.isBlank();
+        advanced = false;
     }
 
     @Override
@@ -36,6 +37,12 @@ final class SharingScreen extends Screen {
         token.addFormatter((text, offset) -> FormattedCharSequence.forward("•".repeat(text.length()), Style.EMPTY));
         token.setHint(Component.literal(Wardrobe.preferences.relayToken.isEmpty() ? "Relay access key" : "Replace saved access key"));
         if (advanced) addRenderableWidget(token);
+        country = new EditBox(font, x, advanced ? 115 : 94, w, 19, Component.literal("Optional flag country code"));
+        country.setMaxLength(2);
+        country.setFilter(value -> value.matches("[A-Za-z]{0,2}"));
+        country.setValue(Wardrobe.preferences.sharedCountry);
+        country.setHint(Component.literal("Flag code (optional, e.g. GB)"));
+        addRenderableWidget(country);
         toggle = addRenderableWidget(Button.builder(toggleLabel(), ignored -> {
             if (!Wardrobe.preferences.shareLooks && !ready()) {
                 advanced = true;
@@ -47,14 +54,14 @@ final class SharingScreen extends Screen {
             prefs.shareLooks = !prefs.shareLooks;
             saveSettings();
             toggle.setMessage(toggleLabel());
-        }).bounds(x, advanced ? 120 : 67, w / 2 - 2, 20).build());
+        }).bounds(x, advanced ? 142 : 67, w / 2 - 2, 20).build());
         addRenderableWidget(Button.builder(Component.literal(advanced ? "Hide relay settings" : "Relay settings"), ignored -> {
             saveSettings();
             advanced = !advanced;
             init();
-        }).bounds(x + w / 2 + 2, advanced ? 120 : 67, w / 2 - 2, 20).build());
+        }).bounds(x + w / 2 + 2, advanced ? 142 : 67, w / 2 - 2, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Done"), ignored -> onClose())
-                .bounds(x + w - 50, advanced ? 163 : 112, 50, 20).build());
+                .bounds(x + w - 50, advanced ? 181 : 139, 50, 20).build());
     }
 
     private boolean ready() {
@@ -77,6 +84,7 @@ final class SharingScreen extends Screen {
             token.setValue("");
             token.setHint(Component.literal("Replace saved access key"));
         }
+        prefs.sharedCountry = CountryFlags.normalize(country.getValue());
         Wardrobe.save();
         SharedLooks.reset();
     }
@@ -87,11 +95,11 @@ final class SharingScreen extends Screen {
         graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFFFF);
         graphics.drawCenteredString(font, "[Local look] marks cosmetics shared through this relay.",
                 width / 2, 29, 0xFFDDDDDD);
-        graphics.drawCenteredString(font, "Unmarked gear follows the server. Use a trusted relay.",
+        graphics.drawCenteredString(font, "Flags are self-selected and only shared when enabled.",
                 width / 2, 43, 0xFFDDDDDD);
         String hint = !endpoint.getValue().isBlank() && !SharedLooks.validEndpoint(endpoint.getValue().strip())
                 ? "Use an HTTPS relay address" : !ready() ? "Enter the relay address and access key" : SharedLooks.status();
-        graphics.drawCenteredString(font, hint, width / 2, advanced ? 150 : 94, 0xFFDDDDDD);
+        graphics.drawCenteredString(font, hint, width / 2, advanced ? 167 : 120, 0xFFDDDDDD);
         super.render(graphics, mouseX, mouseY, delta);
     }
 

@@ -22,6 +22,6 @@ abstract class InventoryWeaponSkins {
             original.call(graphics, stack, x, y, seed);
             return;
         }
-        LocalLookContext.renderInventoryStack(stack, () -> original.call(graphics, stack, x, y, seed));
+        LocalLookContext.renderInventoryStack(LocalLookContext.Surface.INVENTORY, stack, () -> original.call(graphics, stack, x, y, seed));
     }
 }

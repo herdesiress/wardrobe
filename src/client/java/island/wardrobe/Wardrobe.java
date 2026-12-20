@@ -86,11 +86,12 @@ public final class Wardrobe implements ClientModInitializer {
 
     private static void refreshSelections(ResourceManager resources) {
         models.clear();
+        LocalLookContext.clearGuiObservations();
         hat = ItemStack.EMPTY;
         accessory = ItemStack.EMPTY;
         for (String slot : choices.stringPropertyNames()) {
             Identifier id = Identifier.tryParse(choices.getProperty(slot));
-            if (id == null || !id.getNamespace().equals("mcc") || !id.getPath().startsWith(PREFIX)
+            if (id == null || !catalogModel(id)
                     || !slot(id.getPath()).equals(slot) || !canEquip(id, slot)) continue;
             var selected = "back".equals(slot) ? backWearableModel(resources, id) : id;
             if (resources.getResource(selected.withPath(path -> "items/" + path + ".json")).isPresent()) {
@@ -128,6 +129,7 @@ public final class Wardrobe implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         IslandTools.register();
+        IslandActivity.register();
         SharedLooks.register();
         WardrobeUpdates.register();
         ClientLifecycleEvents.CLIENT_STARTED.register(client -> KillEffects.register());
@@ -245,7 +247,7 @@ public final class Wardrobe implements ClientModInitializer {
         for (String slot : choices.stringPropertyNames()) {
             String value = choices.getProperty(slot);
             var id = Identifier.tryParse(value);
-            if (id == null || !id.getNamespace().equals("mcc") || !id.getPath().startsWith(PREFIX)
+            if (id == null || !catalogModel(id)
                     || !slot(id.getPath()).equals(slot) || !canEquip(id, slot)) continue;
             selected.put(slot, value);
             adjusted.put(value, placement(id).serialize());
@@ -260,6 +262,7 @@ public final class Wardrobe implements ClientModInitializer {
     static void applyOutfit(Minecraft client, String name) {
         var outfit = preferences.outfit(name);
         if (outfit == null) return;
+        rememberLook();
         choices.clear();
         outfit.models().forEach(choices::setProperty);
         outfit.placements().forEach((model, value) -> {
@@ -330,7 +333,8 @@ public final class Wardrobe implements ClientModInitializer {
     private static void refreshWeaponFamilies(ResourceManager resources) {
         var families = new HashSet<String>();
         resources.listResources("items/" + WEAPON_DIRECTORY,
-                id -> id.getNamespace().equals("mcc") && id.getPath().endsWith(".json"))
+                id -> id.getNamespace().equals("mcc")
+                        && id.getPath().endsWith(".json"))
                 .keySet().forEach(resource -> {
                     String slot = slot(itemModelId(resource).getPath());
                     if (!slot.isEmpty()) families.add(slot);
@@ -351,6 +355,11 @@ public final class Wardrobe implements ClientModInitializer {
                 .orElse("");
     }
 
+    static boolean catalogModel(Identifier id) {
+        return id.getNamespace().equals("mcc")
+                && id.getPath().startsWith(PREFIX);
+    }
+
     static boolean canEquip(Identifier id, String slot) {
         return switch (slot) {
             case "hat", "accessory", "back" -> true;
@@ -369,11 +378,17 @@ public final class Wardrobe implements ClientModInitializer {
                 int nextSlash = path.indexOf('/', firstSlash + 1);
                 if (nextSlash < 0) yield "";
                 yield switch (path.substring(firstSlash + 1, nextSlash)) {
-                    case "hats" -> "hat";
+                    case "hat", "hats", "hair" -> "hat";
                     case "backs", "cloaks" -> "back";
                     case "accessories" -> "accessory";
                     default -> path.substring(firstSlash + 1, nextSlash);
                 };
+            }
+            case "special" -> {
+                String asset = path.substring(firstSlash + 1);
+                if (asset.startsWith("hat/") || asset.startsWith("pride/flower_crown_")) yield "hat";
+                if (asset.startsWith("pride/heart_wand_")) yield "accessory";
+                yield "";
             }
             case "auras", "auras_variant", "aura" -> "aura";
             case "hats" -> "hat";
@@ -386,6 +401,35 @@ public final class Wardrobe implements ClientModInitializer {
 
     static Map<String, Identifier> sharedModels() {
         return Map.copyOf(models);
+    }
+
+    private record LookSnapshot(Map<Object, Object> choices, Map<Identifier, CosmeticPlacement> placements,
+                                String effect, WardrobePreferences.EffectMode mode, Map<String, String> links) {}
+    private static LookSnapshot previousLook;
+
+    static void rememberLook() {
+        previousLook = new LookSnapshot(Map.copyOf(choices), Map.copyOf(placements),
+                preferences.killEffect, preferences.effectMode, Map.copyOf(preferences.killEffectBySkin));
+    }
+
+    static boolean canUndoLook() {
+        return previousLook != null;
+    }
+
+    static void undoLook(Minecraft client) {
+        var before = previousLook;
+        if (before == null) return;
+        previousLook = null;
+        choices.clear();
+        choices.putAll(before.choices());
+        placements.clear();
+        placements.putAll(before.placements());
+        preferences.killEffect = before.effect();
+        preferences.effectMode = before.mode();
+        preferences.killEffectBySkin.clear();
+        preferences.killEffectBySkin.putAll(before.links());
+        refreshSelections(client);
+        save();
     }
 
     public static Identifier modelFor(String slot) {
@@ -416,8 +460,9 @@ public final class Wardrobe implements ClientModInitializer {
 
     static void unequipWeapon(Minecraft client, String slot) {
         var id = Identifier.tryParse(choices.getProperty(slot, ""));
-        if (id == null || !id.getNamespace().equals("mcc") || !id.getPath().startsWith(WEAPON_PREFIX)
+        if (id == null || !catalogModel(id) || !id.getPath().startsWith(WEAPON_PREFIX)
                 || !slot(id.getPath()).equals(slot)) return;
+        rememberLook();
         choices.remove(slot);
         refreshSelections(client);
         save();

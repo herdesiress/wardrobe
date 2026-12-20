@@ -22,7 +22,7 @@ final class IslandToolsScreen extends Screen {
     @Override
     protected void init() {
         x = (width - 230) / 2;
-        y = (height - 130) / 2;
+        y = (height - 153) / 2;
         amount = new EditBox(font, x + 8, y + 57, 136, 19, Component.literal("Coin amount"));
         amount.setMaxLength(16);
         amount.setFilter(value -> value.chars().allMatch(c -> c >= '0' && c <= '9'));
@@ -50,14 +50,23 @@ final class IslandToolsScreen extends Screen {
         }).bounds(x + 150, y + 57, 72, 19).build());
         addRenderableWidget(Button.builder(Component.literal("Updates"), ignored -> minecraft.setScreen(new UpdateScreen(this, false)))
                 .bounds(x + 8, y + 103, 66, 19).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), ignored -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("Island QoL"),
+                ignored -> minecraft.setScreen(new IslandConvenienceScreen(this)))
                 .bounds(x + 152, y + 103, 70, 19).build());
+        addRenderableWidget(Button.builder(Component.literal("Credits"), ignored -> minecraft.setScreen(new CreditsScreen(this)))
+                .bounds(x + 80, y + 103, 66, 19).build());
+        addRenderableWidget(Button.builder(Component.literal("Skin status"), ignored -> minecraft.setScreen(new WardrobeStatusScreen(this)))
+                .bounds(x + 8, y + 126, 66, 19).build());
+        addRenderableWidget(Button.builder(Component.literal("Activity"), ignored -> minecraft.setScreen(new IslandActivityScreen(this)))
+                .bounds(x + 80, y + 126, 66, 19).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), ignored -> onClose())
+                .bounds(x + 152, y + 126, 70, 19).build());
     }
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         graphics.fill(0, 0, width, height, 0x9C000000);
-        graphics.fill(x, y, x + 230, y + 130, 0xE1223044);
+        graphics.fill(x, y, x + 230, y + 153, 0xE1223044);
         graphics.drawCenteredString(font, title, width / 2, y + 8, 0xFFF0F0F0);
         graphics.drawString(font, "Exchange estimate (3% fee)", x + 8, y + 46, 0xFFD7E0ED);
 

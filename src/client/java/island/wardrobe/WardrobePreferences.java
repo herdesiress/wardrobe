@@ -26,8 +26,17 @@ final class WardrobePreferences {
     boolean overrides = true;
     boolean shareLooks;
     boolean muteUpdates;
+    boolean matchRecap = true;
+    boolean dojoTimer = true;
+    String pinnedWeapon = "";
+    final Map<String, Long> dojoBests = new TreeMap<>();
+    final java.util.EnumSet<IslandConveniences.Feature> conveniences =
+            java.util.EnumSet.allOf(IslandConveniences.Feature.class);
     String relayUrl = "";
     String relayToken = "";
+    String sharedCountry = "";
+    String incomingLanguage = "";
+    String outgoingLanguage = "";
     String killEffect = "";
     enum EffectMode { FIXED, SHUFFLE_ALL, SHUFFLE_FAVORITES }
     EffectMode effectMode = EffectMode.FIXED;
@@ -78,10 +87,33 @@ final class WardrobePreferences {
         }
         view = new View(integer(source, "category", 0), source.getProperty(PREFIX + "query", ""),
                 integer(source, "page", 0), rotation(source), source.getProperty(PREFIX + "weapon", ""));
+        for (var feature : IslandConveniences.Feature.values()) {
+            if (Boolean.parseBoolean(source.getProperty(PREFIX + "convenience." + feature.name(), "true"))) {
+                conveniences.add(feature);
+            } else {
+                conveniences.remove(feature);
+            }
+        }
+        matchRecap = Boolean.parseBoolean(source.getProperty(PREFIX + "matchRecap", "true"));
+        dojoTimer = Boolean.parseBoolean(source.getProperty(PREFIX + "dojoTimer", "true"));
+        pinnedWeapon = source.getProperty(PREFIX + "pinnedWeapon", "");
+        dojoBests.clear();
+        String splitPrefix = PREFIX + "dojoBest.";
+        for (String key : source.stringPropertyNames()) {
+            if (!key.startsWith(splitPrefix) || dojoBests.size() >= 256) continue;
+            try {
+                long time = Long.parseLong(source.getProperty(key));
+                if (time > 0 && time <= 600_000) dojoBests.put(key.substring(splitPrefix.length()), time);
+            } catch (NumberFormatException ignored) {
+            }
+        }
         muteUpdates = Boolean.parseBoolean(source.getProperty(PREFIX + "muteUpdates", "false"));
         shareLooks = Boolean.parseBoolean(source.getProperty(PREFIX + "shareLooks", "false"));
         relayUrl = source.getProperty(PREFIX + "relayUrl", "");
         relayToken = source.getProperty(PREFIX + "relayToken", "");
+        sharedCountry = CountryFlags.normalize(source.getProperty(PREFIX + "sharedCountry", ""));
+        incomingLanguage = ChatTranslation.language(source.getProperty(PREFIX + "incomingLanguage", ""));
+        outgoingLanguage = ChatTranslation.language(source.getProperty(PREFIX + "outgoingLanguage", ""));
         overrides = Boolean.parseBoolean(source.getProperty(PREFIX + "overrides", "true"));
         killEffect = source.getProperty(PREFIX + "killEffect", "");
         String fallbackMode = Boolean.parseBoolean(source.getProperty(PREFIX + "killEffectRandom", "false"))
@@ -134,10 +166,20 @@ final class WardrobePreferences {
         target.setProperty(PREFIX + "page", Integer.toString(view.page()));
         target.setProperty(PREFIX + "yaw", Float.toString(view.yaw()));
         target.setProperty(PREFIX + "weapon", view.weapon());
+        for (var feature : IslandConveniences.Feature.values()) {
+            target.setProperty(PREFIX + "convenience." + feature.name(), Boolean.toString(conveniences.contains(feature)));
+        }
+        target.setProperty(PREFIX + "matchRecap", Boolean.toString(matchRecap));
+        target.setProperty(PREFIX + "dojoTimer", Boolean.toString(dojoTimer));
+        target.setProperty(PREFIX + "pinnedWeapon", pinnedWeapon);
+        dojoBests.forEach((stage, time) -> target.setProperty(PREFIX + "dojoBest." + stage, Long.toString(time)));
         target.setProperty(PREFIX + "muteUpdates", Boolean.toString(muteUpdates));
         target.setProperty(PREFIX + "shareLooks", Boolean.toString(shareLooks));
         target.setProperty(PREFIX + "relayUrl", relayUrl);
         target.setProperty(PREFIX + "relayToken", relayToken);
+        target.setProperty(PREFIX + "sharedCountry", sharedCountry);
+        target.setProperty(PREFIX + "incomingLanguage", incomingLanguage);
+        target.setProperty(PREFIX + "outgoingLanguage", outgoingLanguage);
         target.setProperty(PREFIX + "overrides", Boolean.toString(overrides));
         target.setProperty(PREFIX + "killEffect", killEffect);
         target.setProperty(PREFIX + "killEffectMode", effectMode.name());

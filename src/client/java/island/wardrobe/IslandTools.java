@@ -44,6 +44,7 @@ public final class IslandTools {
     }
 
     static void register() {
+        IslandConveniences.register();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registry) -> {
             dispatcher.register(ClientCommandManager.literal("islandtools").executes(context -> {
                 var client = Minecraft.getInstance();

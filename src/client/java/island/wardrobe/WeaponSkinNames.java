@@ -33,6 +33,13 @@ final class WeaponSkinNames {
         return NAMES.getOrDefault(type + "/" + family, fallback);
     }
 
+    static boolean matches(String search, String[] terms) {
+        for (String term : terms) {
+            if (!search.contains(term)) return false;
+        }
+        return true;
+    }
+
     static String searchText(String text) {
         String plain = text.toLowerCase(Locale.ROOT).replace("'", "").replace("’", "");
         return WORD_SEPARATOR.matcher(plain).replaceAll(" ").strip();

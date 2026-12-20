@@ -46,13 +46,16 @@ final class WardrobeScreen extends Screen {
             };
             String last = segments[segments.length - 1];
             int firstAsset = switch (segments[0]) {
-                case "weapon_skins", "general", "faction" -> 2;
+                case "weapon_skins", "general", "faction", "special" -> 2;
                 default -> 1;
             };
             boolean variant = segments.length > firstAsset + 1;
             String family = variant ? segments[segments.length - 2] : last;
-            String name = category.equals("Weapons") ? WeaponSkinNames.display(slot, family, titleCase(family))
-                    : titleCase(family);
+            String name = switch (category) {
+                case "Weapons" -> WeaponSkinNames.display(slot, family, titleCase(family));
+                case "Hats" -> family.equals("arcane_anomaly_hat") ? "Witch Hat of Anomalies" : titleCase(family);
+                default -> titleCase(family);
+            };
             String version = variant && !last.equals("default") ? titleCase(last) : "";
             String label = version.isEmpty() || version.equals(name) ? name : name + " (" + version + ")";
             String path = id.getPath();
@@ -80,6 +83,7 @@ final class WardrobeScreen extends Screen {
     private final Map<Identifier, CosmeticPlacement> undo = new HashMap<>();
     private List<String> weaponTypes = List.of();
     private String weaponType = "";
+    private Identifier jumpTarget;
     private boolean weaponPicker;
     private String outfitName = "";
     private String outfitStatus = "";
@@ -168,7 +172,7 @@ final class WardrobeScreen extends Screen {
     private Catalog loadCatalog() {
         var resources = minecraft.getResourceManager();
         var entries = resources.listResources("items/island_cosmetics",
-                id -> id.getNamespace().equals("mcc") && id.getPath().endsWith(".json"))
+                id -> id.getPath().endsWith(".json") && Wardrobe.catalogModel(Wardrobe.itemModelId(id)))
                 .keySet().stream().map(resource -> {
                     var id = Wardrobe.itemModelId(resource);
                     String slot = Wardrobe.slot(id.getPath());
@@ -201,10 +205,11 @@ final class WardrobeScreen extends Screen {
         int cursor = searchBox == null ? query.length() : searchBox.getCursorPosition();
         clearWidgets();
         String filter = WeaponSkinNames.searchText(query);
+        String[] terms = filter.isEmpty() ? new String[0] : filter.split(" ");
         var recentIds = Wardrobe.preferences.recent();
         matches = category == OUTFITS ? List.of() : catalog.stream()
                 .filter(entry -> matchesCategory(entry, recentIds)
-                        && entry.search().contains(filter))
+                        && WeaponSkinNames.matches(entry.search(), terms))
                 .toList();
         if (category == RECENT) {
             matches = matches.stream().sorted(Comparator.comparingInt(entry -> recentIds.indexOf(entry.id.toString())))
@@ -238,6 +243,15 @@ final class WardrobeScreen extends Screen {
         var outfitNames = category == OUTFITS ? Wardrobe.preferences.outfitNames() : List.<String>of();
         int pages = pageCount(category == OUTFITS ? outfitNames.size() : matches.size());
         page = Math.clamp(page, 0, pages - 1);
+        if (jumpTarget != null) {
+            for (int i = 0; i < matches.size(); i++) {
+                if (matches.get(i).id.equals(jumpTarget)) {
+                    page = i / rows;
+                    break;
+                }
+            }
+            jumpTarget = null;
+        }
         visible = matches.stream().skip((long) page * rows).limit(rows).toList();
         icons = visible.stream().map(entry -> Wardrobe.preview(entry.id)).toList();
         int tabWidth = listWidth / 3;
@@ -295,8 +309,9 @@ final class WardrobeScreen extends Screen {
             int actionWidth = (cardWidth() - 20) / 2;
             boolean chroma = entry.category.equals("Weapons");
             int primaryWidth = chroma ? (cardWidth() - 24) / 3 : actionWidth;
-            addRenderableWidget(new Tile(equipped(entry) ? "Unequip" : "Equip", cardLeft() + 8, previewBottom + 42,
-                    primaryWidth, 17, false, false, ignored -> {
+            addRenderableWidget(new ActionTile(equipped(entry) ? "Unequip" : "Equip", cardLeft() + 8, previewBottom + 42,
+                    primaryWidth, 17, true, ignored -> {
+                Wardrobe.rememberLook();
                 if (equipped(entry)) {
                     Wardrobe.choices.remove(entry.slot);
                     if (entry.equals(triedWeapon)) triedWeapon = null;
@@ -310,15 +325,15 @@ final class WardrobeScreen extends Screen {
                 Wardrobe.refreshSelections(minecraft);
                 layout();
             }));
-            addRenderableWidget(new Tile(adjusting ? "Done" : "Adjust", cardLeft() + 12 + primaryWidth,
-                    previewBottom + 42, primaryWidth, 17, adjusting, false, ignored -> {
+            addRenderableWidget(new ActionTile(adjusting ? "Done" : "Adjust", cardLeft() + 12 + primaryWidth,
+                    previewBottom + 42, primaryWidth, 17, adjusting, ignored -> {
                 if (adjusting) Wardrobe.savePlacement();
                 adjusting = !adjusting;
                 layout();
             })).setTooltip(Tooltip.create(Component.literal("Use the sliders to move or resize. Drag the player to rotate.")));
             if (chroma) {
-                addRenderableWidget(new Tile("Chroma", cardLeft() + 16 + primaryWidth * 2,
-                        previewBottom + 42, primaryWidth, 17, false, false,
+                addRenderableWidget(new ActionTile("Chroma", cardLeft() + 16 + primaryWidth * 2,
+                        previewBottom + 42, primaryWidth, 17, false,
                         ignored -> minecraft.setScreen(new ChromaScreen(this, entry.id))));
             }
             if (adjusting) addPlacementControls(entry, actionWidth);
@@ -365,6 +380,14 @@ final class WardrobeScreen extends Screen {
             avatarYaw = 158;
             layout();
         }));
+        var undoLook = addRenderableWidget(new Tile("Undo last change", controlsX, controlsY + 90, 96, 16,
+                false, false, ignored -> {
+            clearInspection();
+            triedWeapon = null;
+            Wardrobe.undoLook(minecraft);
+            layout();
+        }));
+        undoLook.active = Wardrobe.canUndoLook();
         int footer = height - 26;
         addRenderableWidget(new Tile("‹", listX, footer, 24, 18, false, false, ignored -> { page--; layout(); })).visible = !weaponPicker && page > 0;
         addRenderableWidget(new Tile("›", listX + listWidth - 24, footer, 24, 18, false, false, ignored -> { page++; layout(); })).visible = !weaponPicker && page + 1 < pages;
@@ -465,27 +488,57 @@ final class WardrobeScreen extends Screen {
         }
         if (category != WEAPONS) return;
         String label = weaponType.isEmpty() ? "All weapon types" : titleCase(weaponType);
-        addRenderableWidget(new Tile(label + " ▾", listX, 123, listWidth, 19, weaponPicker, false, ignored -> {
+        int filterWidth = listWidth - 95;
+        addRenderableWidget(new Tile(font.plainSubstrByWidth(label, Math.max(1, filterWidth - 13)) + " ▾",
+                listX, 123, filterWidth, 19, weaponPicker, false, ignored -> {
             weaponPicker = !weaponPicker;
             layout();
         }));
+        var player = minecraft.player;
+        String held = player == null ? "" : Wardrobe.weapon(player.getMainHandItem());
+        if (held.isEmpty() && player != null) held = Wardrobe.weapon(player.getOffhandItem());
+        String heldSlot = held;
+        var heldFilter = addRenderableWidget(new Tile("Held", listX + filterWidth + 2, 123, 31, 19,
+                weaponType.equals(heldSlot) && !heldSlot.isEmpty(), false, ignored -> useWeaponFilter(heldSlot)));
+        heldFilter.active = weaponTypes.contains(heldSlot);
+        heldFilter.setTooltip(Tooltip.create(Component.literal("Show skins for your held weapon")));
+        var current = Wardrobe.modelFor(heldSlot.isEmpty() ? weaponType : heldSlot);
+        var equippedSkin = addRenderableWidget(new Tile("Skin", listX + filterWidth + 35, 123, 30, 19,
+                false, false, ignored -> showWeapon(current)));
+        equippedSkin.active = current != null;
+        equippedSkin.setTooltip(Tooltip.create(Component.literal("Go to the equipped skin")));
+        boolean pinned = !weaponType.isEmpty() && weaponType.equals(Wardrobe.preferences.pinnedWeapon);
+        var pin = addRenderableWidget(new Tile(pinned ? "★" : "☆", listX + listWidth - 28, 123, 28, 19,
+                pinned, false, ignored -> {
+            Wardrobe.preferences.pinnedWeapon = pinned ? "" : weaponType;
+            Wardrobe.save();
+            layout();
+        }));
+        pin.active = !weaponType.isEmpty();
+        pin.setTooltip(Tooltip.create(Component.literal(pinned ? "Unpin weapon type" : "Pin weapon type")));
+
     }
 
     private void addWeaponPicker() {
         int columnWidth = listWidth / 2;
-        int count = weaponTypes.size() + 1;
+        var pickerTypes = new ArrayList<>(weaponTypes);
+        String pinned = Wardrobe.preferences.pinnedWeapon;
+        if (pickerTypes.remove(pinned)) pickerTypes.addFirst(pinned);
+        int count = pickerTypes.size() + 1;
         for (int i = 0; i < count; i++) {
-            String type = i == 0 ? "" : weaponTypes.get(i - 1);
+            String type = i == 0 ? "" : pickerTypes.get(i - 1);
             String label = type.isEmpty() ? "All weapon types" : titleCase(type);
             label = font.plainSubstrByWidth(label, Math.max(0, columnWidth - 6));
             addRenderableWidget(new Tile(label, listX + i % 2 * columnWidth, listTop + i / 2 * 19,
-                    columnWidth - 2, 18, weaponType.equals(type), false, ignored -> {
-                weaponType = type;
-                weaponPicker = false;
-                page = 0;
-                layout();
-            }));
+                    columnWidth - 2, 18, weaponType.equals(type), false, ignored -> useWeaponFilter(type)));
         }
+    }
+
+    private void useWeaponFilter(String type) {
+        weaponType = type;
+        weaponPicker = false;
+        page = 0;
+        layout();
     }
 
     private void cycleWeapon(int direction) {
@@ -556,7 +609,7 @@ final class WardrobeScreen extends Screen {
         slotIcons.clear();
         if (minecraft.player == null) return;
         int x = Math.max(4, width * 10 / 100 - 12);
-        int y = Math.max(Math.max(18, height * 8 / 100) + 95, (height - 104) / 2);
+        int y = Math.max(Math.max(18, height * 8 / 100) + 113, (height - 104) / 2);
         boolean compact = y + 103 > height;
         if (compact) y = Math.min(y, height - 51);
         addPreviewSlot("hat", "Hat", x, y, new ItemStack(Items.LEATHER_HELMET));
@@ -570,13 +623,20 @@ final class WardrobeScreen extends Screen {
     private void addPreviewSlot(String slot, String label, int x, int y, ItemStack fallback) {
         var current = slot.equals("weapon") ? triedWeapon : inspected != null && inspected.slot.equals(slot) ? inspected : null;
         var id = current == null ? Wardrobe.modelFor(slot.equals("weapon") ? previewWeaponSlot() : slot) : current.id;
+        if (id == null && !slot.equals("weapon")) id = attachedIslandModel(minecraft.player, slot);
+        if (id == null) {
+            var model = fallback.get(DataComponents.ITEM_MODEL);
+            if (Wardrobe.cosmeticSlot(fallback).equals(slot)) id = model;
+        }
         if (slot.equals("hat") && id == null) {
             var worn = minecraft.player.getItemBySlot(EquipmentSlot.HEAD);
             if (!worn.isEmpty()) fallback = worn;
+            if (Wardrobe.cosmeticSlot(worn).equals("hat")) id = worn.get(DataComponents.ITEM_MODEL);
         }
+        var target = id;
         boolean hidden = hiddenSlots.contains(slot);
-        var tile = addRenderableWidget(new Tile("", x, y, 16, 23, false, false, ignored -> {
-            if (id != null) inspect(Entry.from(id), false);
+        var tile = addRenderableWidget(new Tile("", x, y, 22, 23, false, false, ignored -> {
+            if (target != null) revealEntry(target);
         }));
         tile.setTooltip(Tooltip.create(Component.literal(id == null ? label : Entry.from(id).label())));
         slotIcons.add(new SlotIcon(x + 3, y + 4, id == null ? fallback : Wardrobe.preview(id)));
@@ -591,17 +651,39 @@ final class WardrobeScreen extends Screen {
                 int color = isHoveredOrFocused() ? 0xFFFFFFFF : hidden ? 0xFF999999 : 0xFFDADADA;
                 graphics.fill(left, top, left + 12, top + 10, 0xF01C222A);
                 graphics.fill(left + 3, top + 2, left + 9, top + 3, color);
-                graphics.fill(left + 2, top + 3, left + 3, top + 6, color);
-                graphics.fill(left + 9, top + 3, left + 10, top + 6, color);
-                graphics.fill(left + 3, top + 6, left + 9, top + 7, color);
-                graphics.fill(left + 5, top + 3, left + 7, top + 6, color);
+                graphics.fill(left + 2, top + 3, left + 3, top + 7, color);
+                graphics.fill(left + 9, top + 3, left + 10, top + 7, color);
+                graphics.fill(left + 3, top + 7, left + 9, top + 8, color);
+                graphics.fill(left + 5, top + 4, left + 7, top + 6, color);
                 if (hidden) {
-                    for (int i = 0; i < 7; i++) graphics.fill(left + 2 + i, top + 8 - i,
-                            left + 3 + i, top + 9 - i, color);
+                    for (int i = 0; i < 8; i++) {
+                        int slashX = left + 2 + i;
+                        int slashY = top + 8 - i;
+                        graphics.fill(slashX, slashY, slashX + 1, slashY + 1, 0xFFFFCE83);
+                    }
                 }
             }
         });
         eye.setTooltip(Tooltip.create(eye.getMessage()));
+    }
+
+    private void revealEntry(Identifier id) {
+        var entry = catalog.stream().filter(candidate -> candidate.id.equals(id)).findFirst().orElse(null);
+        if (entry == null) {
+            boolean back = Wardrobe.slot(id.getPath()).equals("back");
+            var base = back ? Wardrobe.backWearableModel(minecraft.getResourceManager(), id) : id;
+            var normalized = base.withPath(path -> POSE_SUFFIX.matcher(path).replaceFirst(""));
+            entry = catalog.stream().filter(candidate -> candidate.id.equals(normalized)).findFirst().orElse(null);
+        }
+        if (entry == null) return;
+        category = CATEGORIES.indexOf(entry.category);
+        weaponPicker = false;
+        weaponType = entry.category.equals("Weapons") ? entry.slot : "";
+        query = "";
+        page = 0;
+        if (entry.base != null) expandedSkins.add(entry.base);
+        jumpTarget = entry.id;
+        inspect(entry, true);
     }
 
     private void updatePreviewAsset() {
@@ -759,6 +841,29 @@ final class WardrobeScreen extends Screen {
         return Wardrobe.weapon(minecraft.player.getMainHandItem());
     }
 
+    private final class ActionTile extends Button {
+        private final boolean primary;
+
+        ActionTile(String label, int x, int y, int width, int height, boolean primary, OnPress action) {
+            super(x, y, width, height, Component.literal(label), action, DEFAULT_NARRATION);
+            this.primary = primary;
+        }
+
+        @Override
+        protected void renderContents(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            boolean hover = isHoveredOrFocused();
+            int face = primary ? (hover ? 0xFFFFD487 : 0xFFE8B662) : (hover ? 0xFF456481 : 0xFF36506B);
+            int edge = primary ? 0xFF9B6039 : 0xFF23364C;
+            graphics.fill(x + 1, y + 1, x + w - 1, y + h, edge);
+            graphics.fill(x, y + 2, x + w, y + h - 3, face);
+            graphics.fill(x + 1, y, x + w - 1, y + h - 3, face);
+            String label = font.plainSubstrByWidth(getMessage().getString(), Math.max(1, w - 5));
+            graphics.drawString(font, label, x + (w - font.width(label)) / 2, y + (h - 9) / 2,
+                    primary ? 0xFF351F15 : 0xFFF4F4F4, !primary);
+        }
+    }
+
     private final class Tile extends Button {
         private final boolean selected;
         private final boolean listRow;
@@ -901,7 +1006,8 @@ final class WardrobeScreen extends Screen {
         int x = cardLeft();
         int y = previewBottom + 5;
         int w = cardWidth();
-        graphics.fill(x, y, x + w, y + (adjusting ? 118 : 61), 0xE51D2635);
+        graphics.fill(x + 1, y, x + w - 1, y + (adjusting ? 118 : 61), 0xF0202B3A);
+        graphics.fill(x, y + 2, x + w, y + 17, 0xFF3B5872);
         graphics.drawString(font, font.plainSubstrByWidth(inspected.label(), w - 46), x + 8, y + 7, 0xFFF6F6F6);
         String description = inspected.category.equals("Weapons") ? titleCase(inspected.slot) + " skin" :
                 switch (inspected.slot) {

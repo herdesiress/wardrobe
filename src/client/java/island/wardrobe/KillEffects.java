@@ -215,6 +215,7 @@ final class KillEffects {
     }
 
     private static void onKill(Minecraft client, String victim, String killer, String kind, String source) {
+        IslandActivity.elimination(client, victim, killer);
         var local = client.player;
         if (local == null || client.level == null || !IslandTools.isIsland(client) || !Wardrobe.preferences.overrides
                 || !isLocalKill(local.getGameProfile().name(), victim, killer, kind)) return;

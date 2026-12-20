@@ -26,12 +26,13 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 
 public final class SharedLooks {
-    private record Request(String scope, String player, Map<String, String> looks) {}
-    private record Response(Map<String, Map<String, String>> peers) {}
+    private record Request(String scope, String player, Map<String, String> looks, String country) {}
+    private record Response(Map<String, Map<String, String>> peers, Map<String, String> countries) {}
     private record Look(Identifier id, ItemStack standing, ItemStack crouching, CosmeticPlacement placement, ChromaPalette chroma) {}
     private static final Gson JSON = new Gson();
     private record PeerModels(int resources, Map<String, String> wire, Map<String, Look> looks) {}
     private static Map<UUID, PeerModels> peers = Map.of();
+    private static Map<UUID, String> countries = Map.of();
     private static HttpClient http;
     private static int ticks;
     private static int generation;
@@ -111,13 +112,17 @@ public final class SharedLooks {
         ticks = 0;
         expires = 0;
         peers = Map.of();
+        countries = Map.of();
         status = Wardrobe.preferences.shareLooks ? "Waiting for relay" : "Sharing off";
     }
 
     private static void tick(Minecraft client) {
         var prefs = Wardrobe.preferences;
         if (!prefs.shareLooks || client.player == null || client.getCurrentServer() == null) return;
-        if (hasPeers() && System.nanoTime() - expires >= 0) peers = Map.of();
+        if ((!peers.isEmpty() || !countries.isEmpty()) && System.nanoTime() - expires >= 0) {
+            peers = Map.of();
+            countries = Map.of();
+        }
         if (inFlight || --ticks > 0) return;
         ticks = 40;
         if (!validEndpoint(prefs.relayUrl) || !prefs.relayToken.matches("[A-Za-z0-9._~-]{16,128}")) {
@@ -137,7 +142,7 @@ public final class SharedLooks {
                 .timeout(Duration.ofSeconds(5))
                 .header("Content-Type", "application/json")
                 .header("Authorization", "Bearer " + prefs.relayToken)
-                .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(new Request(scope, player.toString(), selected))))
+                .POST(HttpRequest.BodyPublishers.ofString(JSON.toJson(new Request(scope, player.toString(), selected, prefs.sharedCountry))))
                 .build();
         if (http == null) {
             http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
@@ -163,6 +168,16 @@ public final class SharedLooks {
                 }
                 if (revision != Wardrobe.resourceRevision || client.player == null || !player.equals(client.player.getUUID())) return;
                 accept(client, player, response.peers());
+                var shared = new HashMap<UUID, String>();
+                var connection = client.getConnection();
+                if (connection != null && response.countries() != null && response.countries().size() <= 64) {
+                    for (var info : connection.getListedOnlinePlayers()) {
+                        UUID id = info.getProfile().id();
+                        String code = CountryFlags.normalize(response.countries().get(id.toString()));
+                        if (!code.isEmpty()) shared.put(id, code);
+                    }
+                }
+                countries = Map.copyOf(shared);
                 status = "Relay connected";
             });
         });
@@ -205,6 +220,13 @@ public final class SharedLooks {
             next.put(playerId, new PeerModels(resources, models, looks));
         }
         peers = next.isEmpty() ? Map.of() : next;
+    }
+
+    public static String country(UUID player) {
+        var client = Minecraft.getInstance();
+        if (!Wardrobe.preferences.shareLooks || !IslandTools.isIsland(client)) return "";
+        if (client.player != null && client.player.getUUID().equals(player)) return Wardrobe.preferences.sharedCountry;
+        return System.nanoTime() - expires < 0 ? countries.getOrDefault(player, "") : "";
     }
 
     public static Identifier model(Entity entity, String slot) {
