@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 
 @Mixin(ItemModelResolver.class)
 abstract class ItemModels {
@@ -22,6 +23,10 @@ abstract class ItemModels {
     private void wardrobeRender(ItemStackRenderState renderState, ItemStack stack,
                                 ItemDisplayContext context, Level level, ItemOwner owner, int seed,
                                 Operation<Void> original) {
+        if (context == ItemDisplayContext.GUI) {
+            wardrobeGuiItem(renderState, stack, context, level, owner, seed, original);
+            return;
+        }
         if (owner == null || (!Wardrobe.active && !SharedLooks.hasPeers())) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
@@ -61,6 +66,30 @@ abstract class ItemModels {
         PlacedItem.apply(renderState, local ? Wardrobe.placement(skin) : SharedLooks.placement(player, slot));
         if (player.getUseItem() == held) {
             WeaponSkinRender.render(player, held, visual,
+                    () -> original.call(renderState, visual, context, level, owner, seed));
+        } else {
+            original.call(renderState, visual, context, level, owner, seed);
+        }
+    }
+
+    @Unique
+    private static void wardrobeGuiItem(ItemStackRenderState renderState, ItemStack stack,
+                                        ItemDisplayContext context, Level level, ItemOwner owner, int seed,
+                                        Operation<Void> original) {
+        var player = Minecraft.getInstance().player;
+        if (!Wardrobe.active || player == null || WeaponSkinRender.isPreviewStack(stack)
+                || (owner != null && owner.asLivingEntity() != null && owner.asLivingEntity() != player)) {
+            original.call(renderState, stack, context, level, owner, seed);
+            return;
+        }
+        var skin = Wardrobe.modelFor(Wardrobe.weapon(stack));
+        if (skin == null) {
+            original.call(renderState, stack, context, level, owner, seed);
+            return;
+        }
+        var visual = WeaponSkinRender.visual(stack, skin, Wardrobe.chroma(skin));
+        if (player.getUseItem() == stack) {
+            WeaponSkinRender.render(player, stack, visual,
                     () -> original.call(renderState, visual, context, level, owner, seed));
         } else {
             original.call(renderState, visual, context, level, owner, seed);

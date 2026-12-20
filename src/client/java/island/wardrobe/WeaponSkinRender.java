@@ -1,6 +1,9 @@
 package island.wardrobe;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.Objects;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
@@ -16,6 +19,7 @@ public final class WeaponSkinRender {
                           ItemEnchantments enchantments, ItemStack stack) {}
     private static final IdentityHashMap<ItemStack, Visual> VISIBLE = new IdentityHashMap<>();
     private static final int MAX_VISUALS = 64;
+    private static final Set<ItemStack> PREVIEW_STACKS = Collections.newSetFromMap(new WeakHashMap<>());
 
     private static final ThreadLocal<Binding> CURRENT = new ThreadLocal<>();
 
@@ -24,6 +28,15 @@ public final class WeaponSkinRender {
     static void applyModel(ItemStack stack, Identifier model, ChromaPalette palette) {
         stack.set(DataComponents.ITEM_MODEL, model);
         stack.set(DataComponents.CUSTOM_MODEL_DATA, palette.modelData());
+    }
+
+    static ItemStack previewStack(ItemStack stack) {
+        PREVIEW_STACKS.add(stack);
+        return stack;
+    }
+
+    public static boolean isPreviewStack(ItemStack stack) {
+        return PREVIEW_STACKS.contains(stack);
     }
 
     public static ItemStack visual(ItemStack held, Identifier skin) {

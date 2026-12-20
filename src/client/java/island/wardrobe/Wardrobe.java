@@ -333,7 +333,7 @@ public final class Wardrobe implements ClientModInitializer {
     }
 
     static ItemStack weaponIcon(String slot) {
-        return new ItemStack(previewWeaponItem(slot));
+        return WeaponSkinRender.previewStack(new ItemStack(previewWeaponItem(slot)));
     }
 
     static void unequipWeapon(Minecraft client, String slot) {
@@ -437,6 +437,6 @@ public final class Wardrobe implements ClientModInitializer {
     static ItemStack preview(Identifier id, ChromaPalette palette) {
         var stack = new ItemStack(Items.PAPER);
         WeaponSkinRender.applyModel(stack, id, palette);
-        return stack;
+        return WeaponSkinRender.previewStack(stack);
     }
 }

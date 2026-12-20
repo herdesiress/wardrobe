@@ -81,6 +81,7 @@ final class WardrobeScreen extends Screen {
     private String outfitStatus = "";
     private int listTop;
     private List<Entry> catalog = List.of();
+    private Set<Identifier> islandEquipped = Set.of();
     private Map<Identifier, Entry> evolvedByBase = Map.of();
     private final Set<Identifier> expandedSkins = new HashSet<>();
     private List<Entry> matches = List.of();
@@ -144,9 +145,13 @@ final class WardrobeScreen extends Screen {
             cachedCatalog = loadCatalog();
         }
         catalog = cachedCatalog.entries();
+        islandEquipped = findIslandEquipped();
         evolvedByBase = cachedCatalog.evolutions();
         weaponTypes = cachedCatalog.weaponTypes();
         expandedSkins.retainAll(evolvedByBase.keySet());
+        evolvedByBase.forEach((base, evolved) -> {
+            if (equipped(evolved) || islandEquipped.contains(evolved.id)) expandedSkins.add(base);
+        });
         if (!weaponTypes.contains(weaponType)) weaponType = "";
         if (triedWeapon != null && !catalog.contains(triedWeapon)) triedWeapon = null;
         if (inspected != null) {
@@ -197,9 +202,19 @@ final class WardrobeScreen extends Screen {
         matches = category == OUTFITS ? List.of() : catalog.stream()
                 .filter(entry -> matchesCategory(entry, recentIds)
                         && entry.search().contains(filter))
-                .sorted(category == RECENT ? Comparator.comparingInt(entry -> recentIds.indexOf(entry.id.toString()))
-                        : (first, second) -> 0)
                 .toList();
+        if (category == RECENT) {
+            matches = matches.stream().sorted(Comparator.comparingInt(entry -> recentIds.indexOf(entry.id.toString())))
+                    .toList();
+        } else if (category != OUTFITS) {
+            var results = new HashSet<>(matches);
+            boolean groupedVariants = category == 0 || category == WEAPONS;
+            matches = matches.stream().sorted(Comparator.comparingInt(entry -> {
+                int rank = equippedRank(entry);
+                var evolved = groupedVariants ? evolvedByBase.get(entry.id) : null;
+                return evolved != null && results.contains(evolved) ? Math.min(rank, equippedRank(evolved)) : rank;
+            })).toList();
+        }
         if (category == 0 || category == WEAPONS) {
             var filtered = new HashSet<>(matches);
             var filteredIds = new HashSet<Identifier>();
@@ -247,11 +262,12 @@ final class WardrobeScreen extends Screen {
                 String label = (entry.category.equals("Weapons") && weaponType.isEmpty()
                         ? titleCase(entry.slot) + "  " : "") + entry.label();
                 boolean group = (category == 0 || category == WEAPONS) && evolvedByBase.containsKey(entry.id);
-                if (group && !expandedSkins.contains(entry.id) && equipped(evolvedByBase.get(entry.id))) {
+                if (group && !expandedSkins.contains(entry.id) && equippedRank(evolvedByBase.get(entry.id)) < 2) {
                     label += "  (Evolved equipped)";
                 }
                 label = font.plainSubstrByWidth(label, Math.max(0, listWidth - (group ? 77 : 58)));
                 if (equipped(entry)) label += "  ✓";
+                else if (islandEquipped.contains(entry.id)) label += "  Island";
                 if (Wardrobe.preferences.favorite(entry.id.toString())) label += "  ★";
                 int rowY = listTop + row * 24;
                 addRenderableWidget(new Tile(label, listX, rowY, listWidth - (group ? 23 : 0), 22,
@@ -281,6 +297,8 @@ final class WardrobeScreen extends Screen {
                     clearInspection();
                 } else {
                     Wardrobe.choices.setProperty(entry.slot, entry.id.toString());
+                    if (entry.base != null) expandedSkins.add(entry.base);
+                    page = 0;
                 }
                 Wardrobe.save();
                 Wardrobe.refreshSelections(minecraft);
@@ -371,10 +389,43 @@ final class WardrobeScreen extends Screen {
         return Math.max(1, (items + rows - 1) / rows);
     }
 
+    private int equippedRank(Entry entry) {
+        if (equipped(entry)) return 0;
+        return islandEquipped.contains(entry.id) ? 1 : 2;
+    }
+
+    private Set<Identifier> findIslandEquipped() {
+        var player = minecraft.player;
+        if (player == null) return Set.of();
+        var found = new HashSet<Identifier>();
+        addIslandLook(found, player.getItemBySlot(EquipmentSlot.HEAD));
+        addIslandLook(found, player.getMainHandItem());
+        addIslandLook(found, player.getOffhandItem());
+        for (var entity : player.getIndirectPassengers()) {
+            if (entity instanceof net.minecraft.world.entity.Display.ItemDisplay display) {
+                var visual = display.itemRenderState();
+                if (visual != null) addIslandLook(found, visual.itemStack());
+            } else if (entity instanceof net.minecraft.world.entity.decoration.ArmorStand stand) {
+                for (var slot : EquipmentSlot.values()) addIslandLook(found, stand.getItemBySlot(slot));
+            }
+        }
+        return found;
+    }
+
+    private void addIslandLook(Set<Identifier> found, ItemStack stack) {
+        String slot = Wardrobe.cosmeticSlot(stack);
+        if (slot.isEmpty()) return;
+        var id = stack.get(DataComponents.ITEM_MODEL);
+        if (id == null || !Wardrobe.canEquip(id, slot)) return;
+        var base = id.withPath(path -> POSE_SUFFIX.matcher(path).replaceFirst(""));
+        if (slot.equals("back")) base = Wardrobe.backWearableModel(minecraft.getResourceManager(), base);
+        found.add(base);
+    }
+
     private boolean matchesCategory(Entry entry, List<String> recent) {
         return switch (category) {
             case 0 -> true;
-            case EQUIPPED -> equipped(entry);
+            case EQUIPPED -> equippedRank(entry) < 2;
             case FAVORITES -> Wardrobe.preferences.favorite(entry.id.toString());
             case RECENT -> recent.contains(entry.id.toString());
             case WEAPONS -> entry.category.equals("Weapons")
@@ -1026,6 +1077,16 @@ final class WardrobeScreen extends Screen {
             filterChanged = false;
             init();
             return;
+        }
+        if (minecraft.player != null && minecraft.player.tickCount % 20 == 0) {
+            var current = findIslandEquipped();
+            if (!current.equals(islandEquipped)) {
+                evolvedByBase.forEach((base, evolved) -> {
+                    if (current.contains(evolved.id) && !islandEquipped.contains(evolved.id)) expandedSkins.add(base);
+                });
+                islandEquipped = current;
+                layout();
+            }
         }
         if (inspected != null && minecraft.player != null && minecraft.player.tickCount % 10 == 0) {
             inspectedStatus = cosmeticStatus(inspected);
