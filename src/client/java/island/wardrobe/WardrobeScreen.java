@@ -853,14 +853,17 @@ final class WardrobeScreen extends Screen {
         protected void renderContents(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             boolean hover = isHoveredOrFocused();
-            int face = primary ? (hover ? 0xFFFFD487 : 0xFFE8B662) : (hover ? 0xFF456481 : 0xFF36506B);
-            int edge = primary ? 0xFF9B6039 : 0xFF23364C;
-            graphics.fill(x + 1, y + 1, x + w - 1, y + h, edge);
-            graphics.fill(x, y + 2, x + w, y + h - 3, face);
-            graphics.fill(x + 1, y, x + w - 1, y + h - 3, face);
+            int face = primary ? (hover ? 0xFFFFAB30 : 0xFFF58B19) : (hover ? 0xFF20B9E9 : 0xFF007EBA);
+            int light = primary ? 0xFFFFD374 : 0xFF73E1FF;
+            int shade = primary ? 0xFF9B420E : 0xFF003E69;
+            graphics.fill(x + 1, y, x + w - 1, y + h, 0xFF101D30);
+            graphics.fill(x, y + 2, x + w, y + h - 2, 0xFF101D30);
+            graphics.fill(x + 1, y + 1, x + w - 1, y + h - 3, face);
+            graphics.fill(x + 2, y + 1, x + w - 2, y + 2, light);
+            graphics.fill(x + 1, y + h - 3, x + w - 1, y + h - 1, shade);
             String label = font.plainSubstrByWidth(getMessage().getString(), Math.max(1, w - 5));
-            graphics.drawString(font, label, x + (w - font.width(label)) / 2, y + (h - 9) / 2,
-                    primary ? 0xFF351F15 : 0xFFF4F4F4, !primary);
+            graphics.drawString(font, label, x + (w - font.width(label)) / 2, y + (h - 10) / 2,
+                    primary ? 0xFF291509 : 0xFFFFFFFF, !primary);
         }
     }
 
@@ -1006,8 +1009,13 @@ final class WardrobeScreen extends Screen {
         int x = cardLeft();
         int y = previewBottom + 5;
         int w = cardWidth();
-        graphics.fill(x + 1, y, x + w - 1, y + (adjusting ? 118 : 61), 0xF0202B3A);
-        graphics.fill(x, y + 2, x + w, y + 17, 0xFF3B5872);
+        int bottom = y + (adjusting ? 118 : 61);
+        graphics.fill(x + 1, y, x + w - 1, bottom, 0xFF0E1C31);
+        graphics.fill(x, y + 2, x + w, bottom - 2, 0xFF0E1C31);
+        graphics.fill(x + 1, y + 2, x + w - 1, bottom - 2, 0xFF233F65);
+        graphics.fill(x + 1, y + 1, x + w - 1, y + 18, 0xFF007EAE);
+        graphics.fill(x + 2, y + 1, x + w - 2, y + 2, 0xFF60D9F6);
+        graphics.fill(x + 1, y + 17, x + w - 1, y + 18, 0xFF004D75);
         graphics.drawString(font, font.plainSubstrByWidth(inspected.label(), w - 46), x + 8, y + 7, 0xFFF6F6F6);
         String description = inspected.category.equals("Weapons") ? titleCase(inspected.slot) + " skin" :
                 switch (inspected.slot) {

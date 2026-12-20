@@ -4,9 +4,12 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import sqlite3
+import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 
 PROFILE = ("1.21.11 Fabric", "1.21.11")
@@ -104,11 +107,68 @@ def install(root, source, checksum):
             raise
 
 
-def main():
-    jar, sha = sys.argv[1:]
-    root = pathlib.Path.home() / "Library/Application Support/Polyfrost/OneClient"
+def verify(root, jar_name, checksum):
+    profile = root / "clusters" / PROFILE[0]
+    registry = json.loads((profile / ".oneclient-mods.json").read_bytes())
+    path = profile / "mods" / jar_name
+    with sqlite3.connect(root / "user_data.db", timeout=5) as db:
+        (sha, name, imported), = db.execute(
+            "SELECT ca.hash, ca.cluster_file_name, a.path FROM cluster_artifacts ca "
+            "JOIN clusters c ON c.id=ca.cluster_id JOIN artifacts a ON a.hash=ca.hash "
+            "WHERE c.folder_name=? AND c.mc_version=? AND ca.enabled=1 "
+            "AND ca.cluster_file_name LIKE 'island-wardrobe-tools-%'", PROFILE).fetchall()
+    mapped, = [entry["hash"] for entry in registry["entries"] if entry["path"] == f"mods/{jar_name}"]
+    if (name != jar_name or mapped != sha or not path.is_symlink()
+            or path.resolve(strict=True) != (root / imported).resolve(strict=True)
+            or digest(path, "sha256") != checksum):
+        raise ValueError("OneClient did not register the verified update")
+
+
+def relaunch(root, parent, jar_name, checksum):
     try:
-        install(root, pathlib.Path(jar), sha)
+        for _ in range(180):
+            try:
+                os.kill(parent, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.5)
+        else:
+            return
+        time.sleep(2)
+        verify(root, jar_name, checksum)
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(8)
+            connection.connect(str(root / "ipc.sock"))
+            message = json.dumps({"Window": {"Launch": PROFILE[0]}}) + "\n"
+            connection.sendall(message.encode())
+            with connection.makefile("rb") as reply:
+                for _ in range(8):
+                    line = reply.readline(4096)
+                    if not line or "Exit" in json.loads(line):
+                        break
+    finally:
+        directory = pathlib.Path(__file__).resolve().parent
+        if directory.name.startswith("island-wardrobe-update"):
+            shutil.rmtree(directory, ignore_errors=True)
+
+
+def main():
+    root = pathlib.Path.home() / "Library/Application Support/Polyfrost/OneClient"
+    if len(sys.argv) == 5 and sys.argv[1] == "--relaunch":
+        relaunch(root, int(sys.argv[2]), sys.argv[3], sys.argv[4])
+        return 0
+    jar, checksum, *restart = sys.argv[1:]
+    try:
+        source = pathlib.Path(jar)
+        install(root, source, checksum)
+        verify(root, source.name, checksum)
+        if restart and (root / "ipc.sock").is_socket():
+            subprocess.Popen(
+                [sys.executable, __file__, "--relaunch", restart[0], source.name, checksum],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            print("relaunch-queued")
     except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, zipfile.BadZipFile) as error:
         print(error, file=sys.stderr)
         return 1

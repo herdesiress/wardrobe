@@ -123,9 +123,10 @@ final class WardrobeUpdates {
     static void install(Minecraft client) {
         if (!canInstall()) return;
         var release = available;
+        boolean relaunch = Wardrobe.preferences.relaunchAfterUpdate && canRelaunch();
         installing = true;
         status = "Downloading and verifying " + release.version() + "…";
-        CompletableFuture.runAsync(() -> applyRelease(release)).whenComplete((result, error) -> client.execute(() -> {
+        CompletableFuture.supplyAsync(() -> applyRelease(release, relaunch)).whenComplete((relaunchQueued, error) -> client.execute(() -> {
             installing = false;
             if (error != null) {
                 status = "Update failed. Use Open GitHub releases to download the jar manually.";
@@ -134,11 +135,16 @@ final class WardrobeUpdates {
             }
             staged = true;
             pendingPrompt = false;
-            status = "Update " + release.version() + " is ready. Restart Minecraft to use it.";
+            if (relaunchQueued) {
+                status = "Update verified. Relaunching through OneClient…";
+                client.stop();
+            } else {
+                status = "Update " + release.version() + " is ready. Restart Minecraft to use it.";
+            }
         }));
     }
 
-    private static void applyRelease(Available release) {
+    private static boolean applyRelease(Available release, boolean relaunch) {
         Path directory = null;
         boolean handoff = false;
         try {
@@ -175,7 +181,11 @@ final class WardrobeUpdates {
                     if (resource == null) throw new IOException("OneClient installer missing from the build");
                     Files.copy(resource, installer);
                 }
-                run(List.of(executable("python3"), installer.toString(), jar.toString(), checksum), 20, 32 * 1024);
+                var command = new java.util.ArrayList<>(List.of(executable("python3"), installer.toString(),
+                        jar.toString(), checksum));
+                if (relaunch) command.add(Long.toString(ProcessHandle.current().pid()));
+                handoff = "relaunch-queued".equals(run(command, 20, 32 * 1024).strip());
+                return handoff;
             } else {
                 Path current = directInstalledJar();
                 if (current == null) throw new IOException("The launcher manages the installed jar");
@@ -192,6 +202,7 @@ final class WardrobeUpdates {
                         current.toString(), jar.toString(), PublicReleaseDownloads.sha256(current), checksum)
                         .redirectErrorStream(true).redirectOutput(directory.resolve("installer.log").toFile()).start();
                 handoff = true;
+                return false;
             }
         } catch (IOException | InterruptedException error) {
             if (error instanceof InterruptedException) Thread.currentThread().interrupt();
@@ -207,9 +218,21 @@ final class WardrobeUpdates {
         }
     }
 
+    static boolean canRelaunch() {
+        return oneClientOnMac() && Files.exists(oneClientHome().resolve("ipc.sock"));
+    }
+
+    static boolean relaunchSettingEditable() {
+        return !installing && !staged;
+    }
+
+    private static Path oneClientHome() {
+        return Path.of(System.getProperty("user.home"), "Library", "Application Support", "Polyfrost", "OneClient");
+    }
+
     private static boolean oneClientOnMac() {
         if (!System.getProperty("os.name").toLowerCase(Locale.ROOT).contains("mac")) return false;
-        Path home = Path.of(System.getProperty("user.home"), "Library", "Application Support", "Polyfrost", "OneClient");
+        Path home = oneClientHome();
         try {
             return originPath().toRealPath().startsWith(home.resolve("metadata/packages/mods"))
                     && Files.isRegularFile(home.resolve("user_data.db"));

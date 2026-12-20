@@ -26,12 +26,13 @@ final class WardrobePreferences {
     boolean overrides = true;
     boolean shareLooks;
     boolean muteUpdates;
+    boolean relaunchAfterUpdate;
     boolean matchRecap = true;
     boolean dojoTimer = true;
     String pinnedWeapon = "";
     final Map<String, Long> dojoBests = new TreeMap<>();
     final java.util.EnumSet<IslandConveniences.Feature> conveniences =
-            java.util.EnumSet.allOf(IslandConveniences.Feature.class);
+            java.util.EnumSet.complementOf(java.util.EnumSet.of(IslandConveniences.Feature.TAB_PING));
     String relayUrl = "";
     String relayToken = "";
     String sharedCountry = "";
@@ -88,7 +89,9 @@ final class WardrobePreferences {
         view = new View(integer(source, "category", 0), source.getProperty(PREFIX + "query", ""),
                 integer(source, "page", 0), rotation(source), source.getProperty(PREFIX + "weapon", ""));
         for (var feature : IslandConveniences.Feature.values()) {
-            if (Boolean.parseBoolean(source.getProperty(PREFIX + "convenience." + feature.name(), "true"))) {
+            boolean defaultEnabled = feature != IslandConveniences.Feature.TAB_PING;
+            if (Boolean.parseBoolean(source.getProperty(PREFIX + "convenience." + feature.name(),
+                    Boolean.toString(defaultEnabled)))) {
                 conveniences.add(feature);
             } else {
                 conveniences.remove(feature);
@@ -108,6 +111,7 @@ final class WardrobePreferences {
             }
         }
         muteUpdates = Boolean.parseBoolean(source.getProperty(PREFIX + "muteUpdates", "false"));
+        relaunchAfterUpdate = Boolean.parseBoolean(source.getProperty(PREFIX + "relaunchAfterUpdate", "false"));
         shareLooks = Boolean.parseBoolean(source.getProperty(PREFIX + "shareLooks", "false"));
         relayUrl = source.getProperty(PREFIX + "relayUrl", "");
         relayToken = source.getProperty(PREFIX + "relayToken", "");
@@ -174,6 +178,7 @@ final class WardrobePreferences {
         target.setProperty(PREFIX + "pinnedWeapon", pinnedWeapon);
         dojoBests.forEach((stage, time) -> target.setProperty(PREFIX + "dojoBest." + stage, Long.toString(time)));
         target.setProperty(PREFIX + "muteUpdates", Boolean.toString(muteUpdates));
+        target.setProperty(PREFIX + "relaunchAfterUpdate", Boolean.toString(relaunchAfterUpdate));
         target.setProperty(PREFIX + "shareLooks", Boolean.toString(shareLooks));
         target.setProperty(PREFIX + "relayUrl", relayUrl);
         target.setProperty(PREFIX + "relayToken", relayToken);
