@@ -6,7 +6,23 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 
 public final class LocalLookContext {
+    private static ItemStack guiStack;
+
     private LocalLookContext() {}
+
+    public static void renderInventoryStack(ItemStack stack, Runnable draw) {
+        var previous = guiStack;
+        guiStack = stack;
+        try {
+            draw.run();
+        } finally {
+            guiStack = previous;
+        }
+    }
+
+    public static boolean renderingInventoryStack(ItemStack stack) {
+        return guiStack == stack;
+    }
 
     public static boolean viewingSelf(Minecraft client) {
         var player = client.player;

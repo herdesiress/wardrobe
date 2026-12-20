@@ -11,6 +11,7 @@ final class UpdateScreen extends Screen {
     private final Screen parent;
     private final boolean prompt;
     private Button update;
+    private Button check;
     private Button mute;
     private int x;
     private int y;
@@ -30,7 +31,7 @@ final class UpdateScreen extends Screen {
         int half = span / 2;
         update = addRenderableWidget(Button.builder(Component.literal("Install for next launch"),
                 ignored -> WardrobeUpdates.install(minecraft)).bounds(x + 8, y + 67, half - 10, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Check now"),
+        check = addRenderableWidget(Button.builder(Component.literal("Check now"),
                 ignored -> WardrobeUpdates.check(minecraft, false)).bounds(x + half + 2, y + 67, half - 10, 20).build());
         mute = addRenderableWidget(Button.builder(muteLabel(), ignored -> {
             Wardrobe.preferences.muteUpdates = !Wardrobe.preferences.muteUpdates;
@@ -42,7 +43,7 @@ final class UpdateScreen extends Screen {
                 .bounds(x + half + 2, y + 91, half - 10, 20).build());
         addRenderableWidget(Button.builder(Component.literal(prompt ? "Ignore until next login" : "Done"), ignored -> onClose())
                 .bounds(x + 8, y + 115, span - 16, 20).build());
-        update.active = WardrobeUpdates.canInstall();
+        tick();
     }
 
     private Component muteLabel() {
@@ -66,6 +67,7 @@ final class UpdateScreen extends Screen {
     @Override
     public void tick() {
         update.active = WardrobeUpdates.canInstall();
+        check.active = WardrobeUpdates.canCheck();
     }
 
     @Override

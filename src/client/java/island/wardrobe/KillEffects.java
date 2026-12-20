@@ -176,6 +176,7 @@ final class KillEffects {
             }
             return true;
         });
+        LOG.info("Listening for local eliminations through Island kill messages");
         if (!FabricLoader.getInstance().isModLoaded("trident")) return;
         try {
             var events = Class.forName(TRIDENT_EVENT);
@@ -200,7 +201,7 @@ final class KillEffects {
                         default -> throw new UnsupportedOperationException(method.getName());
                     }));
             listening = true;
-            LOG.info("Listening for local eliminations through Trident and Island kill messages");
+            LOG.info("Subscribed to Trident elimination events");
         } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
             LoggerFactory.getLogger("Island Wardrobe").warn("Could not subscribe to Trident kills", error);
         }
@@ -220,13 +221,14 @@ final class KillEffects {
         var slot = Wardrobe.weapon(local.getMainHandItem());
         if (kind.equals("RANGE") && !ranged(slot)) slot = Wardrobe.weapon(local.getOffhandItem());
         var skin = (kind.equals("RANGE") ? ranged(slot) : kind.equals("MELEE")) ? Wardrobe.modelFor(slot) : null;
-        Effect effect = select(client, skin);
         long now = client.level.getGameTime();
         String key = victim.toLowerCase(Locale.ROOT);
         Long previous = lastEffect.get(key);
         if (observedLevel == client.level && previous != null && now - previous < 10) return;
+        Effect effect = select(client, skin);
         if (effect == null) {
-            LOG.info("Local elimination detected ({}, {}); no available effect selected", source, kind);
+            rememberElimination(key, now);
+            LOG.debug("Local elimination detected ({}, {}); no available effect selected", source, kind);
             return;
         }
         Vec3 position = null;
@@ -241,14 +243,18 @@ final class KillEffects {
             if (seen != null && now - seen.tick() <= 20) position = seen.position();
         }
         if (position != null) {
-            if (lastEffect.size() >= 128) lastEffect.clear();
-            lastEffect.put(key, now);
+            rememberElimination(key, now);
             int models = play(client, effect, position);
             LOG.info("Local elimination effect {} spawned ({} 3D parts, {}, {})", effect.label, models, source, kind);
         } else {
-            LOG.info("Local elimination detected ({}, {}); {} skipped because the victim position was unavailable",
+            LOG.debug("Local elimination detected ({}, {}); {} skipped because the victim position was unavailable",
                     source, kind, effect.label);
         }
+    }
+
+    private static void rememberElimination(String key, long tick) {
+        if (lastEffect.size() >= 128) lastEffect.clear();
+        lastEffect.put(key, tick);
     }
 
     private static void trackPositions(Minecraft client) {

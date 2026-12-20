@@ -56,12 +56,17 @@ abstract class ItemModels {
             return;
         }
 
+        if (WeaponSkinRender.isPreviewStack(stack)) {
+            original.call(renderState, stack, context, level, owner, seed);
+            return;
+        }
+
         boolean mainHand = rightHand == (player.getMainArm() == HumanoidArm.RIGHT);
         var held = local ? LocalLookContext.carriedByHand(client.player, mainHand)
                 : mainHand ? player.getMainHandItem() : player.getOffhandItem();
         var slot = Wardrobe.weapon(held);
         var skin = local ? Wardrobe.modelFor(slot) : SharedLooks.model(player, slot);
-        if (skin == null || held != stack) {
+        if (skin == null || (held != stack && (!local || !ItemStack.isSameItemSameComponents(held, stack)))) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }
@@ -82,13 +87,14 @@ abstract class ItemModels {
                                         Operation<Void> original) {
         var client = Minecraft.getInstance();
         var player = client.player;
-        if (!Wardrobe.active || !LocalLookContext.viewingSelf(client) || WeaponSkinRender.isPreviewStack(stack)
+        if (!Wardrobe.active || player == null || player.isSpectator() || WeaponSkinRender.isPreviewStack(stack)
                 || (owner != null && owner.asLivingEntity() != player)) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }
         var skin = Wardrobe.modelFor(Wardrobe.weapon(stack));
-        if (skin == null || !LocalLookContext.ownsInventoryStack(player, stack)) {
+        if (skin == null || (!LocalLookContext.renderingInventoryStack(stack)
+                && !LocalLookContext.ownsInventoryStack(player, stack))) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }

@@ -48,6 +48,7 @@ final class ChromaScreen extends Screen {
     private static final Quaternionf PREVIEW_CAMERA = new Quaternionf();
     private int previewLeft;
     private int previewRight;
+    private EditBox colorInput;
     private float yaw = -0.48F;
     private boolean rotating;
 
@@ -67,6 +68,8 @@ final class ChromaScreen extends Screen {
     }
 
     private void rebuild() {
+        boolean editing = colorInput != null && getFocused() == colorInput;
+        int cursor = editing ? colorInput.getCursorPosition() : 0;
         clearWidgets();
         span = Math.min(300, width * 51 / 100);
         x = width - span - Math.max(10, width / 24);
@@ -74,14 +77,18 @@ final class ChromaScreen extends Screen {
         previewRight = x - Math.max(8, width / 32);
         shownName = font.plainSubstrByWidth(WardrobeScreen.cosmeticLabel(skin, Wardrobe.slot(skin.getPath())), span - 61);
         weaponState = null;
-        rows = Math.max(1, (height - 137) / 21);
+        rows = Math.max(1, (height - 149) / 21);
         int pages = Math.max(1, (presets.size() + rows - 1) / rows);
         page = Math.clamp(page, 0, pages - 1);
         var custom = new EditBox(font, x, 50, span, 18, Component.literal("Four hex colors"));
         custom.setTooltip(Tooltip.create(Component.literal("Four RGB colors separated by commas, in channel order")));
         custom.setMaxLength(39);
         custom.setValue(input);
-        addRenderableWidget(custom);
+        colorInput = addRenderableWidget(custom);
+        if (editing) {
+            setFocused(custom);
+            custom.setCursorPosition(Math.min(cursor, input.length()));
+        }
         custom.setResponder(value -> {
             input = value;
             palette = ChromaPalette.parse(value);
@@ -93,7 +100,9 @@ final class ChromaScreen extends Screen {
         int third = span / 3;
         button("Default", x, 72, third - 2, () -> choose(ChromaPalette.DEFAULT));
         var held = heldPalette();
-        button("Copy held colors", x + third, 72, third - 2, () -> choose(held)).active = held != null;
+        var copy = button("Copy held", x + third, 72, third - 2, () -> choose(held));
+        copy.active = held != null;
+        copy.setTooltip(Tooltip.create(Component.literal("Copy colors from a held weapon of this type")));
         button("Load Trident", x + third * 2, 72, span - third * 2, () -> {
             if (ticks < nextRequest) return;
             nextRequest = ticks + 100;
@@ -150,7 +159,7 @@ final class ChromaScreen extends Screen {
         var available = TridentChromas.presets();
         if (!available.equals(presets)) {
             presets = available;
-            status = "";
+            if (palette != null) status = "";
             rebuild();
         }
     }
@@ -227,7 +236,7 @@ final class ChromaScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (!rotating) return super.mouseReleased(event);
+        if (!rotating || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseReleased(event);
         rotating = false;
         return true;
     }

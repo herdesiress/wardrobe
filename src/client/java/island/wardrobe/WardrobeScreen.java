@@ -125,7 +125,7 @@ final class WardrobeScreen extends Screen {
     }
 
     private boolean equipped(Entry entry) {
-        return entry.id.equals(Wardrobe.modelFor(entry.slot));
+        return Wardrobe.selected(entry.slot, entry.id);
     }
 
     WardrobeScreen() {
@@ -268,13 +268,16 @@ final class WardrobeScreen extends Screen {
                 if (group && !expandedSkins.contains(entry.id) && equippedRank(evolvedByBase.get(entry.id)) < 2) {
                     label += "  (Evolved equipped)";
                 }
-                label = font.plainSubstrByWidth(label, Math.max(0, listWidth - (group ? 77 : 58)));
-                if (equipped(entry)) label += "  ✓";
-                else if (islandEquipped.contains(entry.id)) label += "  Island";
-                if (Wardrobe.preferences.favorite(entry.id.toString())) label += "  ★";
+                String badges = equipped(entry) ? "  ✓" : islandEquipped.contains(entry.id) ? "  Island" : "";
+                if (Wardrobe.preferences.favorite(entry.id.toString())) badges += "  ★";
+                int rowWidth = listWidth - (group ? 23 : 0);
+                int nameWidth = Math.max(0, rowWidth - 31 - font.width(badges));
+                String shown = font.width(label) <= nameWidth ? label
+                        : font.plainSubstrByWidth(label, Math.max(0, nameWidth - font.width("…"))) + "…";
                 int rowY = listTop + row * 24;
-                addRenderableWidget(new Tile(label, listX, rowY, listWidth - (group ? 23 : 0), 22,
+                var tile = addRenderableWidget(new Tile(shown + badges, listX, rowY, rowWidth, 22,
                         entry.equals(inspected), true, ignored -> inspect(entry, true)));
+                if (!shown.equals(label)) tile.setTooltip(Tooltip.create(Component.literal(label + badges)));
                 if (group) {
                     boolean open = expandedSkins.contains(entry.id);
                     var arrow = addRenderableWidget(new Tile(open ? "▴" : "▾", listX + listWidth - 22,
@@ -555,6 +558,7 @@ final class WardrobeScreen extends Screen {
         int x = Math.max(4, width * 10 / 100 - 12);
         int y = Math.max(Math.max(18, height * 8 / 100) + 95, (height - 104) / 2);
         boolean compact = y + 103 > height;
+        if (compact) y = Math.min(y, height - 51);
         addPreviewSlot("hat", "Hat", x, y, new ItemStack(Items.LEATHER_HELMET));
         addPreviewSlot("back", "Back", x + (compact ? 31 : 0), y + (compact ? 0 : 26), new ItemStack(Items.ELYTRA));
         addPreviewSlot("accessory", "Accessory", x, y + (compact ? 26 : 52), new ItemStack(Items.AMETHYST_SHARD));
@@ -931,6 +935,7 @@ final class WardrobeScreen extends Screen {
         String origin = island == null ? "" : Entry.from(island).label();
         if (equipped(entry)) {
             if (!Wardrobe.preferences.overrides) return "Local look paused";
+            if (Wardrobe.modelFor(entry.slot) == null) return "Waiting for model resources";
             if (entry.category.equals("Weapons") && !Wardrobe.weapon(original).equals(entry.slot)) {
                 return "Equip a matching weapon to see it";
             }
@@ -1012,7 +1017,7 @@ final class WardrobeScreen extends Screen {
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (!rotating) return super.mouseReleased(event);
+        if (!rotating || event.button() != GLFW.GLFW_MOUSE_BUTTON_LEFT) return super.mouseReleased(event);
         rotating = false;
         if (dragDistance >= 3) return true;
 

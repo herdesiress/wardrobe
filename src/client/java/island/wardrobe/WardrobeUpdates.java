@@ -13,9 +13,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.TitleScreen;
 import org.slf4j.LoggerFactory;
 
 final class WardrobeUpdates {
@@ -36,6 +36,7 @@ final class WardrobeUpdates {
     private static long checkedAt;
     private static boolean checking;
     private static boolean installing;
+    private static boolean startupCheckStarted;
     private static boolean pendingPrompt;
     private static boolean ignored;
     private static boolean staged;
@@ -46,21 +47,22 @@ final class WardrobeUpdates {
     private WardrobeUpdates() {}
 
     static void register() {
-        ClientPlayConnectionEvents.JOIN.register((network, sender, client) -> {
-            ignored = false;
-            if (!Wardrobe.preferences.muteUpdates) check(client, true);
-        });
-        ClientPlayConnectionEvents.DISCONNECT.register((network, client) -> pendingPrompt = false);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (!pendingPrompt || ignored || Wardrobe.preferences.muteUpdates || client.player == null
-                    || client.player.tickCount < 40 || client.screen != null) return;
-            pendingPrompt = false;
-            client.setScreen(new UpdateScreen(null, true));
+            if (!(client.screen instanceof TitleScreen titleScreen) || client.getOverlay() != null
+                    || Wardrobe.preferences.muteUpdates || ignored) return;
+            if (!startupCheckStarted && canCheck()) {
+                startupCheckStarted = true;
+                check(client, true);
+            }
+            if (pendingPrompt) {
+                pendingPrompt = false;
+                client.setScreen(new UpdateScreen(titleScreen, true));
+            }
         });
     }
 
     static void check(Minecraft client, boolean prompt) {
-        if (checking || installing || staged) return;
+        if (!canCheck()) return;
         if (prompt && checkedAt != 0 && System.nanoTime() - checkedAt < TimeUnit.MINUTES.toNanos(5)) {
             pendingPrompt = available != null && !ignored && !Wardrobe.preferences.muteUpdates;
             return;
@@ -255,6 +257,10 @@ final class WardrobeUpdates {
             if (process != null && process.isAlive()) process.destroyForcibly();
             Files.deleteIfExists(output);
         }
+    }
+
+    static boolean canCheck() {
+        return !checking && !installing && !staged;
     }
 
     static boolean canInstall() {

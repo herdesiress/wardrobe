@@ -392,6 +392,10 @@ public final class Wardrobe implements ClientModInitializer {
         return models.get(slot);
     }
 
+    static boolean selected(String slot, Identifier id) {
+        return id.toString().equals(choices.getProperty(slot));
+    }
+
     public static String cosmeticSlot(ItemStack stack) {
         var model = stack.get(DataComponents.ITEM_MODEL);
         if (model == null || !model.getNamespace().equals("mcc") || !model.getPath().startsWith(PREFIX)) return "";
@@ -490,8 +494,15 @@ public final class Wardrobe implements ClientModInitializer {
     public static String weapon(ItemStack stack) {
         var model = stack.get(DataComponents.ITEM_MODEL);
         if (model != null && !model.getNamespace().equals("minecraft")) {
-            return model.getNamespace().equals("mcc") && model.getPath().startsWith(WEAPON_PREFIX)
-                    ? slot(model.getPath()) : "";
+            if (!model.getNamespace().equals("mcc")) return "";
+            String path = model.getPath();
+            if (path.startsWith(WEAPON_PREFIX)) return slot(path);
+            return switch (path) {
+                case "island_items/heavy_crossbow" -> "heavy_crossbows";
+                case "island_items/shortbow" -> "short_bows";
+                case "island_items/dagger" -> "daggers";
+                default -> "";
+            };
         }
         if (stack.is(ItemTags.SWORDS)) return "swords";
         if (stack.is(ItemTags.AXES)) return "axes";

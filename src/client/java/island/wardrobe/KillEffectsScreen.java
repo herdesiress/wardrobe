@@ -3,6 +3,7 @@ package island.wardrobe;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
@@ -91,15 +92,18 @@ final class KillEffectsScreen extends Screen {
             save();
         }).active = linked != null;
         var modes = WardrobePreferences.EffectMode.values();
-        String[] labels = {"Fixed", "Shuffle all", "Shuffle favorites"};
+        String[] labels = {"Fixed", "Shuffle all", "Favorites"};
         for (int i = 0; i < modes.length; i++) {
             var mode = modes[i];
             int cell = i == 2 ? panelWidth - third * 2 : third - 2;
-            button((preferences.effectMode == mode ? "✓ " : "") + labels[i], panelX + i * third, footer + 22,
+            var modeButton = button((preferences.effectMode == mode ? "✓ " : "") + labels[i],
+                    panelX + i * third, footer + 22,
                     cell, () -> {
                         preferences.effectMode = mode;
                         save();
-                    }).active = preferences.effectMode != mode;
+                    });
+            modeButton.active = preferences.effectMode != mode;
+            if (i == 2) modeButton.setTooltip(Tooltip.create(Component.literal("Shuffle favorite kill effects")));
         }
         if (pages > 1) {
             button("‹", panelX, height - 23, 20, () -> { page--; rebuild(); }).active = page > 0;
@@ -111,8 +115,13 @@ final class KillEffectsScreen extends Screen {
     }
 
     private Button button(String label, int x, int y, int width, Runnable action) {
-        return addRenderableWidget(Button.builder(Component.literal(label), ignored -> action.run())
+        int available = Math.max(0, width - 8);
+        String shown = font.width(label) <= available ? label
+                : font.plainSubstrByWidth(label, Math.max(0, available - font.width("…"))) + "…";
+        var button = addRenderableWidget(Button.builder(Component.literal(shown), ignored -> action.run())
                 .bounds(x, y, width, 19).build());
+        if (!shown.equals(label)) button.setTooltip(Tooltip.create(Component.literal(label)));
+        return button;
     }
 
     private void preview() {
