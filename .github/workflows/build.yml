@@ -1,0 +1,55 @@
+name: Build Wardrobe
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: Build
+        run: ./gradlew build --max-workers=1
+      - name: Package pinned modules
+        env:
+          ISLAND_WARDROBE_DEFAULT_RELAY: ${{ vars.ISLAND_WARDROBE_DEFAULT_RELAY }}
+        run: |
+          set -eu
+          version="$(sed -n 's/^version=//p' gradle.properties)"
+          if [ "${GITHUB_REF_TYPE}" = tag ]; then
+            test "${GITHUB_REF_NAME}" = "v${version}"
+          fi
+          python3 scripts/package-island-tools.py "$version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: island-wardrobe-tools
+          path: build/libs/island-wardrobe-tools-*.jar
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: island-wardrobe-tools
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" island-wardrobe-tools-*.jar --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

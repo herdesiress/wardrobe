@@ -1,0 +1,69 @@
+package island.wardrobe.mixin;
+
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import island.wardrobe.PlacedItem;
+import island.wardrobe.Wardrobe;
+import island.wardrobe.SharedLooks;
+import island.wardrobe.WeaponSkinRender;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.item.ItemModelResolver;
+import net.minecraft.client.renderer.item.ItemStackRenderState;
+import net.minecraft.world.entity.HumanoidArm;
+import net.minecraft.world.entity.ItemOwner;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import org.spongepowered.asm.mixin.Mixin;
+
+@Mixin(ItemModelResolver.class)
+abstract class ItemModels {
+    @WrapMethod(method = "appendItemLayers")
+    private void wardrobeRender(ItemStackRenderState renderState, ItemStack stack,
+                                ItemDisplayContext context, Level level, ItemOwner owner, int seed,
+                                Operation<Void> original) {
+        if (owner == null || (!Wardrobe.active && !SharedLooks.hasPeers())) {
+            original.call(renderState, stack, context, level, owner, seed);
+            return;
+        }
+        var player = owner.asLivingEntity();
+        boolean local = player != null && player == Minecraft.getInstance().player;
+        if (player == null || (local ? !Wardrobe.active : !SharedLooks.visible(player))) {
+            original.call(renderState, stack, context, level, owner, seed);
+            return;
+        }
+
+        boolean rightHand;
+        switch (context) {
+            case FIRST_PERSON_RIGHT_HAND, THIRD_PERSON_RIGHT_HAND -> rightHand = true;
+            case FIRST_PERSON_LEFT_HAND, THIRD_PERSON_LEFT_HAND -> rightHand = false;
+            default -> {
+                original.call(renderState, stack, context, level, owner, seed);
+                return;
+            }
+        }
+        if (local && (stack == Wardrobe.accessory || stack == Wardrobe.crouchingAccessory)) {
+            PlacedItem.apply(renderState, Wardrobe.placement(Wardrobe.modelFor("accessory")));
+            original.call(renderState, stack, context, level, owner, seed);
+            return;
+        }
+
+        boolean mainHand = rightHand == (player.getMainArm() == HumanoidArm.RIGHT);
+        var held = mainHand ? player.getMainHandItem() : player.getOffhandItem();
+        var slot = Wardrobe.weapon(held);
+        var skin = local ? Wardrobe.modelFor(slot) : SharedLooks.model(player, slot);
+        if (skin == null || !ItemStack.isSameItemSameComponents(held, stack)) {
+            original.call(renderState, stack, context, level, owner, seed);
+            return;
+        }
+        var visual = WeaponSkinRender.visual(held, skin,
+                local ? Wardrobe.chroma(skin) : SharedLooks.chroma(player, slot));
+        PlacedItem.apply(renderState, local ? Wardrobe.placement(skin) : SharedLooks.placement(player, slot));
+        if (player.getUseItem() == held) {
+            WeaponSkinRender.render(player, held, visual,
+                    () -> original.call(renderState, visual, context, level, owner, seed));
+        } else {
+            original.call(renderState, visual, context, level, owner, seed);
+        }
+    }
+}

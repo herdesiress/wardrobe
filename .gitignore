@@ -1,0 +1,15 @@
+.gradle/
+build/
+out/
+classes/
+.idea/
+.vscode/
+.DS_Store
+run/
+logs/
+removed-installs/
+*.log
+*.hprof
+*.jfr
+__pycache__/
+.env

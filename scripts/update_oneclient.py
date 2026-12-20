@@ -1,0 +1,119 @@
+import hashlib
+import json
+import os
+import pathlib
+import re
+import shutil
+import sqlite3
+import sys
+import tempfile
+import zipfile
+
+PROFILE = ("1.21.11 Fabric", "1.21.11")
+JAR_NAME = re.compile(r"island-wardrobe-tools-(\d+\.\d+\.\d+)\+1\.21\.11\.jar")
+
+
+def digest(path, algorithm):
+    with path.open("rb") as stream:
+        result = hashlib.new(algorithm)
+        for block in iter(lambda: stream.read(128 * 1024), b""):
+            result.update(block)
+    return result.hexdigest()
+
+
+def atomic_write(destination, data):
+    with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as stream:
+        pending = pathlib.Path(stream.name)
+        stream.write(data)
+    try:
+        pending.replace(destination)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def install(root, source, checksum):
+    match = JAR_NAME.fullmatch(source.name)
+    if not match or digest(source, "sha256") != checksum:
+        raise ValueError("The release checksum did not match")
+    with zipfile.ZipFile(source) as archive:
+        manifest = json.loads(archive.read("fabric.mod.json"))
+        if archive.testzip() or (manifest.get("id"), manifest.get("version")) != ("island_wardrobe", match[1]):
+            raise ValueError("The downloaded jar is not the requested Wardrobe build")
+        if manifest["depends"]["minecraft"] != PROFILE[1]:
+            raise ValueError("The release targets a different Minecraft version")
+
+    profile = root / "clusters" / PROFILE[0]
+    registry = profile / ".oneclient-mods.json"
+    imports = root / "metadata/packages/mods/local/imported"
+    sha = digest(source, "sha1")
+    stored = imports / sha[:16] / source.name
+    stored.parent.mkdir(parents=True, exist_ok=True)
+    if not stored.exists():
+        with tempfile.NamedTemporaryFile(dir=stored.parent, delete=False) as stream:
+            pending = pathlib.Path(stream.name)
+            with source.open("rb") as contents:
+                shutil.copyfileobj(contents, stream)
+        try:
+            pending.replace(stored)
+        finally:
+            pending.unlink(missing_ok=True)
+    if digest(stored, "sha256") != checksum:
+        raise ValueError("OneClient already has a mismatching imported jar")
+
+    with sqlite3.connect(root / "user_data.db", timeout=5) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        cluster, = db.execute("SELECT id FROM clusters WHERE folder_name=? AND mc_version=?", PROFILE).fetchall()
+        record, = db.execute(
+            "SELECT hash,cluster_file_name FROM cluster_artifacts WHERE cluster_id=? AND enabled=1 "
+            "AND cluster_file_name LIKE 'island-wardrobe-tools-%'", cluster).fetchall()
+        old_sha, old_name = record
+        if not JAR_NAME.fullmatch(old_name):
+            raise ValueError("The OneClient profile does not have a managed Wardrobe build")
+        if old_sha == sha:
+            return
+        if tuple(map(int, match[1].split("."))) <= tuple(map(int, JAR_NAME.fullmatch(old_name)[1].split("."))):
+            raise ValueError("OneClient already has this version or a newer build")
+        old = profile / "mods" / old_name
+        new = profile / "mods" / source.name
+        original = registry.read_bytes()
+        inventory = json.loads(original)
+        entry, = [item for item in inventory["entries"] if item["path"] == f"mods/{old_name}"]
+        if (entry["hash"] != old_sha or not old.is_symlink() or not old.is_file()
+                or digest(old, "sha1") != old_sha or os.path.lexists(new)):
+            raise ValueError("The OneClient profile changed during the update")
+        old_target = old.readlink()
+        path = str(stored.relative_to(root))
+        db.execute("INSERT OR IGNORE INTO artifacts(hash,content_type,path,file_name,size_bytes) VALUES (?,0,?,?,?)",
+                   (sha, path, source.name, stored.stat().st_size))
+        if db.execute("SELECT path,file_name FROM artifacts WHERE hash=?", (sha,)).fetchone() != (path, source.name):
+            raise ValueError("OneClient has a conflicting registration for this jar")
+        db.execute("UPDATE cluster_artifacts SET hash=?,cluster_file_name=? WHERE cluster_id=? AND hash=?",
+                   (sha, source.name, cluster[0], old_sha))
+        new.symlink_to(stored)
+        try:
+            entry.update(path=f"mods/{source.name}", hash=sha)
+            atomic_write(registry, (json.dumps(inventory, indent=2) + "\n").encode())
+            old.unlink()
+            db.commit()
+        except BaseException:
+            if not old.is_symlink():
+                old.symlink_to(old_target)
+            new.unlink(missing_ok=True)
+            atomic_write(registry, original)
+            raise
+
+
+def main():
+    jar, sha = sys.argv[1:]
+    root = pathlib.Path.home() / "Library/Application Support/Polyfrost/OneClient"
+    try:
+        install(root, pathlib.Path(jar), sha)
+    except (OSError, ValueError, TypeError, KeyError, sqlite3.Error, zipfile.BadZipFile) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

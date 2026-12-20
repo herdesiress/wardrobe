@@ -1,0 +1,263 @@
+{
+  "textures": {
+    "sea_lantern": "minecraft:block/sea_lantern"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        7,
+        0
+      ],
+      "to": [
+        14,
+        8,
+        2
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    },
+    {
+      "from": [
+        2,
+        7,
+        14
+      ],
+      "to": [
+        14,
+        8,
+        16
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    },
+    {
+      "from": [
+        0,
+        7,
+        2
+      ],
+      "to": [
+        2,
+        8,
+        14
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    },
+    {
+      "from": [
+        14,
+        7,
+        2
+      ],
+      "to": [
+        16,
+        8,
+        14
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    },
+    {
+      "from": [
+        1,
+        7,
+        1
+      ],
+      "to": [
+        3,
+        8,
+        3
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    },
+    {
+      "from": [
+        13,
+        7,
+        1
+      ],
+      "to": [
+        15,
+        8,
+        3
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    },
+    {
+      "from": [
+        1,
+        7,
+        13
+      ],
+      "to": [
+        3,
+        8,
+        15
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    },
+    {
+      "from": [
+        13,
+        7,
+        13
+      ],
+      "to": [
+        15,
+        8,
+        15
+      ],
+      "faces": {
+        "up": {
+          "texture": "#sea_lantern"
+        },
+        "down": {
+          "texture": "#sea_lantern"
+        },
+        "east": {
+          "texture": "#sea_lantern"
+        },
+        "west": {
+          "texture": "#sea_lantern"
+        },
+        "north": {
+          "texture": "#sea_lantern"
+        },
+        "south": {
+          "texture": "#sea_lantern"
+        }
+      }
+    }
+  ]
+}
