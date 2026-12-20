@@ -2,6 +2,7 @@ package island.wardrobe.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import island.wardrobe.LocalLookContext;
 import island.wardrobe.PlacedItem;
 import island.wardrobe.Wardrobe;
 import island.wardrobe.SharedLooks;
@@ -32,8 +33,10 @@ abstract class ItemModels {
             return;
         }
         var player = owner.asLivingEntity();
-        boolean local = player != null && player == Minecraft.getInstance().player;
-        if (player == null || (local ? !Wardrobe.active : !SharedLooks.visible(player))) {
+        var client = Minecraft.getInstance();
+        boolean local = player != null && player == client.player;
+        if (player == null || (local ? !Wardrobe.active || !LocalLookContext.viewingSelf(client)
+                : !SharedLooks.visible(player))) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }
@@ -54,10 +57,11 @@ abstract class ItemModels {
         }
 
         boolean mainHand = rightHand == (player.getMainArm() == HumanoidArm.RIGHT);
-        var held = mainHand ? player.getMainHandItem() : player.getOffhandItem();
+        var held = local ? LocalLookContext.carriedByHand(client.player, mainHand)
+                : mainHand ? player.getMainHandItem() : player.getOffhandItem();
         var slot = Wardrobe.weapon(held);
         var skin = local ? Wardrobe.modelFor(slot) : SharedLooks.model(player, slot);
-        if (skin == null || !ItemStack.isSameItemSameComponents(held, stack)) {
+        if (skin == null || held != stack) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }
@@ -76,14 +80,15 @@ abstract class ItemModels {
     private static void wardrobeGuiItem(ItemStackRenderState renderState, ItemStack stack,
                                         ItemDisplayContext context, Level level, ItemOwner owner, int seed,
                                         Operation<Void> original) {
-        var player = Minecraft.getInstance().player;
-        if (!Wardrobe.active || player == null || WeaponSkinRender.isPreviewStack(stack)
-                || (owner != null && owner.asLivingEntity() != null && owner.asLivingEntity() != player)) {
+        var client = Minecraft.getInstance();
+        var player = client.player;
+        if (!Wardrobe.active || !LocalLookContext.viewingSelf(client) || WeaponSkinRender.isPreviewStack(stack)
+                || (owner != null && owner.asLivingEntity() != player)) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }
         var skin = Wardrobe.modelFor(Wardrobe.weapon(stack));
-        if (skin == null) {
+        if (skin == null || !LocalLookContext.ownsInventoryStack(player, stack)) {
             original.call(renderState, stack, context, level, owner, seed);
             return;
         }

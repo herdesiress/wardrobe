@@ -4,6 +4,7 @@ import island.wardrobe.BackRenderState;
 import island.wardrobe.PlacedItem;
 
 import island.wardrobe.Wardrobe;
+import island.wardrobe.LocalLookContext;
 import island.wardrobe.SharedLooks;
 import net.minecraft.network.chat.Component;
 
@@ -47,8 +48,9 @@ abstract class PlayerCosmetics {
         if (!(state instanceof BackRenderState backState)) return;
         var back = backState.wardrobeBack();
         if (back != null) back.clear();
-        boolean local = entity == Minecraft.getInstance().player;
-        if (local ? !Wardrobe.active : !SharedLooks.visible(entity)) return;
+        var client = Minecraft.getInstance();
+        boolean local = entity == client.player;
+        if (local ? !Wardrobe.active || !LocalLookContext.viewingSelf(client) : !SharedLooks.visible(entity)) return;
         if (!local && state.nameTag != null) {
             state.nameTag = state.nameTag.copy().append(Component.literal("  [Local look]").withColor(0xAFCDEC));
         }

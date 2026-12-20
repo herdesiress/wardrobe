@@ -1,6 +1,7 @@
 package island.wardrobe.mixin;
 
 import island.wardrobe.Wardrobe;
+import island.wardrobe.LocalLookContext;
 import island.wardrobe.SharedLooks;
 import island.wardrobe.PlacedItem;
 
@@ -29,8 +30,9 @@ abstract class OffhandCosmetics {
                 (rightHanded ? state.leftHandItemState : state.rightHandItemState).clear();
             }
         }
-        boolean local = entity == Minecraft.getInstance().player;
-        if ((local ? !Wardrobe.active : !SharedLooks.visible(entity))
+        var client = Minecraft.getInstance();
+        boolean local = entity == client.player;
+        if ((local ? !Wardrobe.active || !LocalLookContext.viewingSelf(client) : !SharedLooks.visible(entity))
                 || !Wardrobe.canReplaceAccessory(entity.getOffhandItem())) return;
         var accessory = local ? (entity.isCrouching() ? Wardrobe.crouchingAccessory : Wardrobe.accessory)
                 : SharedLooks.stack(entity, "accessory", entity.isCrouching());

@@ -64,11 +64,12 @@ public final class Wardrobe implements ClientModInitializer {
     public static boolean replacesAttached(net.minecraft.world.entity.Entity entity, ItemStack stack) {
         String slot = cosmeticSlot(stack);
         if (!(slot.equals("hat") || slot.equals("back") || slot.equals("accessory"))) return false;
-        var player = Minecraft.getInstance().player;
+        var client = Minecraft.getInstance();
+        var player = client.player;
         if (player == null) return false;
         for (var vehicle = entity.getVehicle(); vehicle != null; vehicle = vehicle.getVehicle()) {
             if (vehicle == player) {
-                if (!active || modelFor(slot) == null) return false;
+                if (!active || !LocalLookContext.viewingSelf(client) || modelFor(slot) == null) return false;
                 if (observedOverrides.add(slot)) LOGGER.info("Replaced attached Island cosmetic in slot {}", slot);
                 return true;
             }

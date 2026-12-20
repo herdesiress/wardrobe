@@ -18,7 +18,7 @@ version_ids = (
     '5gm6MHc3',
     'H5PKdRcX',
 )
-version = sys.argv[1] if len(sys.argv) > 1 else '1.0.31'
+version = sys.argv[1] if len(sys.argv) > 1 else '1.0.32'
 output = root / f'libs/island-wardrobe-tools-{version}+1.21.11.jar'
 base = root / f'libs/island-wardrobe-{version}.jar'
 bundle = []

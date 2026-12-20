@@ -2,6 +2,8 @@ package island.wardrobe.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import island.wardrobe.Wardrobe;
+import island.wardrobe.LocalLookContext;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.SubmitNodeCollector;
@@ -17,7 +19,10 @@ abstract class FirstPersonAccessory {
     private ItemStack wardrobeAccessory(ItemStack original, AbstractClientPlayer player, float partialTick,
                                         float pitch, InteractionHand hand, float swing, ItemStack stack,
                                         float equip, PoseStack pose, SubmitNodeCollector collector, int light) {
-        if (Wardrobe.active && hand == InteractionHand.OFF_HAND && Wardrobe.canReplaceAccessory(original)) {
+        var client = Minecraft.getInstance();
+        if (Wardrobe.active && hand == InteractionHand.OFF_HAND && player == client.player
+                && LocalLookContext.viewingSelf(client) && original == LocalLookContext.carriedByHand(client.player, false)
+                && Wardrobe.canReplaceAccessory(original)) {
             var accessory = player.isCrouching() ? Wardrobe.crouchingAccessory : Wardrobe.accessory;
             if (!accessory.isEmpty()) return accessory;
         }
