@@ -1,6 +1,5 @@
 package island.wardrobe;
 
-import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -21,6 +20,7 @@ final class KillEffectsScreen extends Screen {
     private int panelX;
     private int panelWidth;
     private int previewTicks;
+    private int resourceRevision;
     private String previewStatus = "";
 
     KillEffectsScreen(Screen parent, Identifier skin) {
@@ -34,8 +34,15 @@ final class KillEffectsScreen extends Screen {
 
     @Override
     protected void init() {
-        effects = Arrays.stream(KillEffects.Effect.values())
-                .filter(effect -> KillEffects.available(minecraft, effect)).toList();
+        String selectedId = selected == null ? null : selected.name();
+        effects = KillEffects.availableEffects(minecraft);
+        selected = KillEffects.Effect.find(selectedId);
+        if (selected == null) {
+            var preferences = Wardrobe.preferences;
+            selected = KillEffects.Effect.find(skin == null ? preferences.killEffect
+                    : preferences.killEffectBySkin.getOrDefault(skin.toString(), preferences.killEffect));
+        }
+        resourceRevision = Wardrobe.resourceRevision;
         rebuild();
     }
 
@@ -53,6 +60,7 @@ final class KillEffectsScreen extends Screen {
         for (int row = 0; row < visible.size(); row++) {
             var effect = visible.get(row);
             String label = effect.label;
+            if (effect.usesFallback()) label += " · Basic";
             if (effect.name().equals(preferences.killEffect)) label += "  ✓";
             if (skin != null && effect.name().equals(preferences.killEffectBySkin.get(skin.toString()))) label += "  Linked";
             int y = 53 + row * 22;
@@ -119,6 +127,7 @@ final class KillEffectsScreen extends Screen {
 
     @Override
     public void tick() {
+        if (resourceRevision != Wardrobe.resourceRevision) init();
         if (previewTicks > 0 && --previewTicks == 24) rebuild();
     }
 

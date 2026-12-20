@@ -15,6 +15,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -28,9 +30,15 @@ import java.nio.file.Path;
 import java.util.Properties;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.Set;
+import java.util.HashSet;
 
 public final class Wardrobe implements ClientModInitializer {
     static final String PREFIX = "island_cosmetics/";
+    private static final String WEAPON_DIRECTORY = PREFIX + "weapon_skins";
+    private static final String WEAPON_PREFIX = WEAPON_DIRECTORY + "/";
+    private static Set<String> packWeaponSlots = Set.of();
+    private static final Map<Item, String> inferredWeaponSlots = new HashMap<>();
     static final Properties choices = new Properties();
     static final WardrobePreferences preferences = new WardrobePreferences();
     private static final String PLACEMENT_PREFIX = "placement.";
@@ -38,6 +46,10 @@ public final class Wardrobe implements ClientModInitializer {
     private static boolean placementDirty;
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("island-wardrobe.properties");
     static int resourceRevision;
+    private static net.minecraft.client.player.LocalPlayer lastSelectionPlayer;
+    private static int lastSelectionRevision = -1;
+    private static int selectionRetryTicks;
+    private static int selectionRetries;
     public static boolean active;
     public static ItemStack hat = ItemStack.EMPTY;
     public static ItemStack accessory = ItemStack.EMPTY;
@@ -66,7 +78,9 @@ public final class Wardrobe implements ClientModInitializer {
     }
 
     static void refreshSelections(Minecraft client) {
-        refreshSelections(client.getResourceManager());
+        var resources = client.getResourceManager();
+        if (packWeaponSlots.isEmpty() && resources.getNamespaces().contains("mcc")) refreshWeaponFamilies(resources);
+        refreshSelections(resources);
     }
 
     private static void refreshSelections(ResourceManager resources) {
@@ -92,6 +106,24 @@ public final class Wardrobe implements ClientModInitializer {
         active = preferences.overrides && !models.isEmpty();
     }
 
+    private static void reconcileSelections(Minecraft client) {
+        var player = client.player;
+        if (player == null) return;
+        if (lastSelectionPlayer != player || lastSelectionRevision != resourceRevision) {
+            lastSelectionPlayer = player;
+            lastSelectionRevision = resourceRevision;
+            refreshSelections(client);
+            selectionRetries = models.size() < choices.size() ? 2 : 0;
+            selectionRetryTicks = 20;
+            return;
+        }
+        if (selectionRetries == 0 || --selectionRetryTicks > 0) return;
+        selectionRetries--;
+        selectionRetryTicks = 40;
+        refreshSelections(client);
+        if (models.size() >= choices.size()) selectionRetries = 0;
+    }
+
     @Override
     public void onInitializeClient() {
         IslandTools.register();
@@ -107,6 +139,7 @@ public final class Wardrobe implements ClientModInitializer {
 
                     @Override
                     protected void apply(Void ignored, PreparableReloadListener.SharedState state) {
+                        refreshWeaponFamilies(state.resourceManager());
                         refreshSelections(state.resourceManager());
                         WeaponSkinRender.reset();
                         resourceRevision++;
@@ -141,8 +174,10 @@ public final class Wardrobe implements ClientModInitializer {
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F8, category));
         var wardrobeKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.island_wardrobe.open_wardrobe",
                 InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_F9, category));
-        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> refreshSelections(client));
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> lastSelectionPlayer = null);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            lastSelectionPlayer = null;
+            selectionRetries = 0;
             observedOverrides.clear();
             WeaponSkinRender.reset();
             models.clear();
@@ -152,6 +187,7 @@ public final class Wardrobe implements ClientModInitializer {
             active = false;
         });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            reconcileSelections(client);
             boolean openTools = toolsKey.consumeClick();
             boolean openWardrobe = wardrobeKey.consumeClick();
             if (client.screen != null || client.player == null) return;
@@ -285,11 +321,40 @@ public final class Wardrobe implements ClientModInitializer {
         return ItemStack.EMPTY;
     }
 
+    static Identifier itemModelId(Identifier resource) {
+        String path = resource.getPath();
+        return resource.withPath(path.substring("items/".length(), path.length() - ".json".length()));
+    }
+
+    private static void refreshWeaponFamilies(ResourceManager resources) {
+        var families = new HashSet<String>();
+        resources.listResources("items/" + WEAPON_DIRECTORY,
+                id -> id.getNamespace().equals("mcc") && id.getPath().endsWith(".json"))
+                .keySet().forEach(resource -> {
+                    String slot = slot(itemModelId(resource).getPath());
+                    if (!slot.isEmpty()) families.add(slot);
+                });
+        packWeaponSlots = Set.copyOf(families);
+        inferredWeaponSlots.clear();
+    }
+
+    private static String inferWeaponFamily(Item item) {
+        var id = BuiltInRegistries.ITEM.getKey(item);
+        if (!id.getNamespace().equals("minecraft")) return "";
+        String path = id.getPath();
+        return packWeaponSlots.stream()
+                .filter(family -> {
+                    String singular = family.endsWith("s") ? family.substring(0, family.length() - 1) : family;
+                    return path.equals(singular) || path.endsWith("_" + singular);
+                }).max(java.util.Comparator.comparingInt(String::length).thenComparing(java.util.Comparator.naturalOrder()))
+                .orElse("");
+    }
+
     static boolean canEquip(Identifier id, String slot) {
         return switch (slot) {
             case "hat", "accessory", "back" -> true;
             case "aura", "trail" -> false;
-            default -> id.getPath().startsWith(PREFIX + "weapon_skins/");
+            default -> !slot.isEmpty() && id.getPath().startsWith(WEAPON_PREFIX);
         };
     }
 
@@ -301,10 +366,18 @@ public final class Wardrobe implements ClientModInitializer {
         return switch (category) {
             case "weapon_skins", "general", "faction" -> {
                 int nextSlash = path.indexOf('/', firstSlash + 1);
-                yield path.substring(firstSlash + 1, nextSlash < 0 ? path.length() : nextSlash);
+                if (nextSlash < 0) yield "";
+                yield switch (path.substring(firstSlash + 1, nextSlash)) {
+                    case "hats" -> "hat";
+                    case "backs", "cloaks" -> "back";
+                    case "accessories" -> "accessory";
+                    default -> path.substring(firstSlash + 1, nextSlash);
+                };
             }
             case "auras", "auras_variant", "aura" -> "aura";
-            case "accessory_special" -> "accessory";
+            case "hats" -> "hat";
+            case "backs", "cloaks" -> "back";
+            case "accessory_special", "accessories" -> "accessory";
             case "trails", "trails_variant", "trail" -> "trail";
             default -> category;
         };
@@ -329,7 +402,7 @@ public final class Wardrobe implements ClientModInitializer {
     }
 
     static boolean isWeaponSlot(String slot) {
-        return previewWeaponItem(slot) != Items.AIR;
+        return packWeaponSlots.contains(slot) || knownWeaponItem(slot) != Items.AIR;
     }
 
     static ItemStack weaponIcon(String slot) {
@@ -337,12 +410,20 @@ public final class Wardrobe implements ClientModInitializer {
     }
 
     static void unequipWeapon(Minecraft client, String slot) {
-        if (!isWeaponSlot(slot) || choices.remove(slot) == null) return;
+        var id = Identifier.tryParse(choices.getProperty(slot, ""));
+        if (id == null || !id.getNamespace().equals("mcc") || !id.getPath().startsWith(WEAPON_PREFIX)
+                || !slot(id.getPath()).equals(slot)) return;
+        choices.remove(slot);
         refreshSelections(client);
         save();
     }
 
-    private static net.minecraft.world.item.Item previewWeaponItem(String slot) {
+    private static Item previewWeaponItem(String slot) {
+        var known = knownWeaponItem(slot);
+        return known == Items.AIR && packWeaponSlots.contains(slot) ? Items.PAPER : known;
+    }
+
+    private static Item knownWeaponItem(String slot) {
         return switch (slot) {
             case "swords" -> Items.DIAMOND_SWORD;
             case "axes" -> Items.DIAMOND_AXE;
@@ -352,6 +433,7 @@ public final class Wardrobe implements ClientModInitializer {
             case "tridents" -> Items.TRIDENT;
             case "fishing_rods" -> Items.FISHING_ROD;
             case "maces" -> Items.MACE;
+            case "spears" -> Items.IRON_SPEAR;
             default -> Items.AIR;
         };
     }
@@ -407,7 +489,7 @@ public final class Wardrobe implements ClientModInitializer {
     public static String weapon(ItemStack stack) {
         var model = stack.get(DataComponents.ITEM_MODEL);
         if (model != null && !model.getNamespace().equals("minecraft")) {
-            return model.getNamespace().equals("mcc") && model.getPath().startsWith(PREFIX + "weapon_skins/")
+            return model.getNamespace().equals("mcc") && model.getPath().startsWith(WEAPON_PREFIX)
                     ? slot(model.getPath()) : "";
         }
         if (stack.is(ItemTags.SWORDS)) return "swords";
@@ -417,7 +499,9 @@ public final class Wardrobe implements ClientModInitializer {
         if (stack.is(Items.TRIDENT)) return "tridents";
         if (stack.is(Items.FISHING_ROD)) return "fishing_rods";
         if (stack.is(Items.MACE)) return "maces";
-        return "";
+        if (stack.is(ItemTags.SPEARS)) return "spears";
+        return stack.isEmpty() || packWeaponSlots.isEmpty() ? ""
+                : inferredWeaponSlots.computeIfAbsent(stack.getItem(), Wardrobe::inferWeaponFamily);
     }
 
     public static ChromaPalette chroma(Identifier id) {

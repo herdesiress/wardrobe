@@ -33,7 +33,12 @@ import static island.wardrobe.WardrobePreferences.EffectMode.FIXED;
 import static island.wardrobe.WardrobePreferences.EffectMode.SHUFFLE_ALL;
 
 final class KillEffects {
-    private static final String PATH = "island_items/infinibag/elimination_effect/";
+    private static final String EFFECT_DIRECTORY = "island_items/infinibag/elimination_effect";
+    private static final String PART_DIRECTORY = "island_cosmetics/kill_effects";
+    private static final String PATH = EFFECT_DIRECTORY + "/";
+    private static final String PARTS = PART_DIRECTORY + "/";
+    private record Catalog(int revision, List<Effect> effects, Map<String, Effect> byId) {}
+    private static Catalog catalog;
     private static final String TRIDENT_EVENT = "cc.pe3epwithyou.trident.client.events.KillEvents";
     private static final org.slf4j.Logger LOG = LoggerFactory.getLogger("Island kill effects");
     private static final Pattern ICONS = Pattern.compile("[\\p{Co}\\p{Cf}]");
@@ -51,7 +56,7 @@ final class KillEffects {
     private static boolean previewing;
     private static int nextPropId = Integer.MIN_VALUE;
 
-    enum Effect {
+    private enum Preset {
         CHICKEN_JOCKEY("Chicken Jockey", ParticleTypes.CLOUD, ParticleTypes.HAPPY_VILLAGER),
         DEATHS_CHEST("Death's Chest", ParticleTypes.SOUL, ParticleTypes.SMOKE),
         DYNAMITE_DROP("Dynamite Drop", ParticleTypes.FLAME, ParticleTypes.EXPLOSION),
@@ -62,32 +67,94 @@ final class KillEffects {
                 ColorParticleOption.create(ParticleTypes.FLASH, 0xFFF0FCFF)),
         LOVE_HEART("Love Heart", ParticleTypes.HEART, ParticleTypes.CHERRY_LEAVES),
         SOUL_SUCKING("Soul Sucking", ParticleTypes.SOUL_FIRE_FLAME, ParticleTypes.SOUL),
-        SPIDER_SQUISH("Spider Squish", ParticleTypes.ITEM_COBWEB, ParticleTypes.POOF);
+        SPIDER_SQUISH("Spider Squish", ParticleTypes.ITEM_COBWEB, ParticleTypes.POOF),
+        GENERIC("", ParticleTypes.ENCHANT, ParticleTypes.END_ROD);
 
         final String label;
         final ParticleOptions detail;
         final ParticleOptions accent;
-        final Identifier icon;
-
-        Effect(String label, ParticleOptions detail, ParticleOptions accent) {
+        Preset(String label, ParticleOptions detail, ParticleOptions accent) {
             this.label = label;
             this.detail = detail;
             this.accent = accent;
-            icon = Identifier.fromNamespaceAndPath("mcc", PATH + name().toLowerCase(Locale.ROOT));
+        }
+    }
+
+    static final class Effect {
+        private final String id;
+        final String label;
+        final Identifier icon;
+        final Preset preset;
+        final List<Identifier> parts;
+
+        Effect(String path, Identifier icon, Map<String, List<Identifier>> packParts) {
+            this.id = path.toUpperCase(Locale.ROOT);
+            this.icon = icon;
+            Preset match = Preset.GENERIC;
+            for (var supplied : Preset.values()) {
+                if (supplied != Preset.GENERIC && supplied.name().equals(id)) {
+                    match = supplied;
+                    break;
+                }
+            }
+            preset = match;
+            label = preset == Preset.GENERIC ? WardrobeScreen.titleCase(path.replace('/', ' ')) : preset.label;
+            int slash = path.indexOf('/');
+            String family = slash < 0 ? path : path.substring(0, slash);
+            parts = packParts.getOrDefault(family, List.of());
+        }
+
+        String name() {
+            return id;
         }
 
         static Effect find(String id) {
-            for (var effect : values()) {
-                if (effect.name().equals(id)) return effect;
-            }
-            return null;
+            return id == null ? null : catalog(Minecraft.getInstance()).byId().get(id);
+        }
+
+        boolean usesFallback() {
+            return preset == Preset.GENERIC;
         }
     }
 
     private KillEffects() {}
 
+    private static Catalog catalog(Minecraft client) {
+        if (catalog != null && catalog.revision() == Wardrobe.resourceRevision) return catalog;
+        return catalog = scanCatalog(client.getResourceManager(), Wardrobe.resourceRevision);
+    }
+
+    private static Catalog scanCatalog(net.minecraft.server.packs.resources.ResourceManager resources, int revision) {
+        var parts = new HashMap<String, List<Identifier>>();
+        resources.listResources("items/" + PART_DIRECTORY, KillEffects::isMccItem).keySet().stream()
+                .map(Wardrobe::itemModelId).sorted().forEach(id -> {
+                    String path = id.getPath().substring(PARTS.length());
+                    int slash = path.indexOf('/');
+                    String group = slash < 0 ? path : path.substring(0, slash);
+                    var groupParts = parts.computeIfAbsent(group, ignored -> new ArrayList<>());
+                    if (groupParts.size() < 8) groupParts.add(id);
+                });
+        parts.replaceAll((key, value) -> List.copyOf(value));
+        var effects = resources.listResources("items/" + EFFECT_DIRECTORY, KillEffects::isMccItem).keySet().stream()
+                .map(Wardrobe::itemModelId)
+                .map(id -> new Effect(id.getPath().substring(PATH.length()), id, parts))
+                .sorted(java.util.Comparator.comparing((Effect effect) -> effect.label).thenComparing(Effect::name))
+                .toList();
+        var byId = new HashMap<String, Effect>();
+        for (var effect : effects) byId.put(effect.name(), effect);
+        return new Catalog(revision, effects, Map.copyOf(byId));
+    }
+
+    private static boolean isMccItem(Identifier id) {
+        return id.getNamespace().equals("mcc") && id.getPath().endsWith(".json");
+    }
+
+    static List<Effect> availableEffects(Minecraft client) {
+        return catalog(client).effects();
+    }
+
     static boolean available(Minecraft client, Effect effect) {
-        return client.getResourceManager().getResource(effect.icon.withPath(path -> "items/" + path + ".json")).isPresent();
+        return catalog(client).byId().containsKey(effect.name());
     }
 
     static boolean listening() {
@@ -228,8 +295,9 @@ final class KillEffects {
             var equipped = Effect.find(prefs.killEffect);
             return equipped != null && available(client, equipped) ? equipped : null;
         }
-        List<Effect> pool = java.util.Arrays.stream(Effect.values())
-                .filter(effect -> available(client, effect) && (prefs.effectMode == SHUFFLE_ALL || prefs.favorite(effect.icon.toString()))).toList();
+        var effects = availableEffects(client);
+        List<Effect> pool = prefs.effectMode == SHUFFLE_ALL ? effects : effects.stream()
+                .filter(effect -> prefs.favorite(effect.icon.toString())).toList();
         return pool.isEmpty() ? null : pool.get(ThreadLocalRandom.current().nextInt(pool.size()));
     }
 
@@ -263,14 +331,14 @@ final class KillEffects {
             double angle = i * Math.PI / (previewing ? 8 : 4);
             double dx = Math.cos(angle);
             double dz = Math.sin(angle);
-            double radius = effect == Effect.LIGHT_RING ? 0.85 : random.nextDouble(0.12, 0.42);
-            double height = effect == Effect.LIGHT_STRIKE ? i * 0.16 : 0.3 + random.nextDouble(0.45);
-            double speed = effect == Effect.SOUL_SUCKING ? -0.09 : 0.09;
-            client.particleEngine.createParticle(effect.detail, origin.x + dx * radius, origin.y + height,
+            double radius = effect.preset == Preset.LIGHT_RING ? 0.85 : random.nextDouble(0.12, 0.42);
+            double height = effect.preset == Preset.LIGHT_STRIKE ? i * 0.16 : 0.3 + random.nextDouble(0.45);
+            double speed = effect.preset == Preset.SOUL_SUCKING ? -0.09 : 0.09;
+            client.particleEngine.createParticle(effect.preset.detail, origin.x + dx * radius, origin.y + height,
                     origin.z + dz * radius, dx * speed, random.nextDouble(0.02, 0.14), dz * speed);
         }
-        client.particleEngine.createParticle(effect.accent, origin.x, origin.y + 0.55, origin.z, 0, 0.07, 0);
-        switch (effect) {
+        client.particleEngine.createParticle(effect.preset.accent, origin.x, origin.y + 0.55, origin.z, 0, 0.07, 0);
+        switch (effect.preset) {
             case DEATHS_CHEST -> {
                 prop(client, "deaths_chest/body", origin, 0, 0.35, 0.58F, 0);
                 prop(client, "deaths_chest/head", origin, 0, 0.72, 0.58F, 0);
@@ -294,6 +362,14 @@ final class KillEffects {
             case LIGHT_RING -> localProp(client, "ring", origin, 0, 0.35, 1.50F, 0);
             case DYNAMITE_DROP -> modelProp(client, Identifier.fromNamespaceAndPath("mcc",
                     "island_cosmetics/general/accessory/dynamite_stick/bundle"), origin, 0, 0.50, 0.85F, 0);
+            case GENERIC -> {
+                for (int part = 0; part < effect.parts.size(); part++) {
+                    float yaw = part * 6.2831855F / effect.parts.size();
+                    double offset = part == 0 ? 0 : 0.28;
+                    modelProp(client, effect.parts.get(part), origin.add(0, 0, Math.sin(yaw) * offset),
+                            Math.cos(yaw) * offset, 0.55 + (part % 3) * 0.13, 0.72F, yaw);
+                }
+            }
         }
         return props.size() - before;
     }

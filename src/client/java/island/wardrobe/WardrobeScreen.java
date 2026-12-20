@@ -45,7 +45,11 @@ final class WardrobeScreen extends Screen {
                 default -> "Weapons";
             };
             String last = segments[segments.length - 1];
-            boolean variant = segments.length >= 4;
+            int firstAsset = switch (segments[0]) {
+                case "weapon_skins", "general", "faction" -> 2;
+                default -> 1;
+            };
+            boolean variant = segments.length > firstAsset + 1;
             String family = variant ? segments[segments.length - 2] : last;
             String name = category.equals("Weapons") ? WeaponSkinNames.display(slot, family, titleCase(family))
                     : titleCase(family);
@@ -166,8 +170,7 @@ final class WardrobeScreen extends Screen {
         var entries = resources.listResources("items/island_cosmetics",
                 id -> id.getNamespace().equals("mcc") && id.getPath().endsWith(".json"))
                 .keySet().stream().map(resource -> {
-                    String path = resource.getPath();
-                    var id = Identifier.fromNamespaceAndPath("mcc", path.substring(6, path.length() - 5));
+                    var id = Wardrobe.itemModelId(resource);
                     String slot = Wardrobe.slot(id.getPath());
                     if (POSE_SUFFIX.matcher(id.getPath()).find() || !Wardrobe.canEquip(id, slot)) return null;
                     if ("back".equals(slot) && !id.equals(Wardrobe.backWearableModel(resources, id))) return null;
